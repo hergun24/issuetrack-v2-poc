@@ -1,0 +1,17 @@
+# IssueTrack Lite v2 — Slice 1 pinned dependencies (SEC-026).
+# Exact pins chosen 2026-12-26 to satisfy `pip-audit` (zero known
+# vulnerabilities). See evidence/SECURITY-AUDIT-REPORT.md.
+#
+# Runtime
+fastapi==0.168.5
+uvicorn==0.58.0
+pydantic==2.14.4
+
+# Test-time (used by FastAPI/Starlette TestClient and boot probes)
+httpx==0.28.1
+httpx2==2.18.2
+
+# Static analysis / test gates
+pytest==9.2.0
+flake8==7.5.0
+bandit==1.9.4
