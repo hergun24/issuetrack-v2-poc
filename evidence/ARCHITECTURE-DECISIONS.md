@@ -1,4 +1,52 @@
-# ARCHITECTURE-DECISIONS.md — Slice 1 (Issue #1)
+# ARCHITECTURE-DECISIONS.md — Slice 2 (Issue #3: workspaces & membership)
+
+Each decision cites the spec driver from `01-AGENT-INPUT/`. Alternatives considered are noted where the choice was non-trivial.
+
+## AD-10 — Schema v2 migrated forward-only from v1
+
+- **Driver:** 04-TECHNICAL-CONSTRAINTS (SQLite file DB, boot-time idempotent migrations); AC-2.1/2.3/2.4; SEC-030/032.
+- **Decision:** `app/db.py` bumps `SCHEMA_VERSION` to 2 and adds `workspaces`, `workspace_members` (`UNIQUE(workspace_id, user_id)`, `CHECK(role IN ('ADMIN','MEMBER'))`), and append-only `activity_events` (`CHECK(target_type IN ...)`), plus indexes `idx_workspace_members_ws/user` and `idx_activity_ws_time`. `migrate()` uses `CREATE TABLE IF NOT EXISTS` + a `schema_migrations` row, so booting an existing v1 DB upgrades in place with no data loss (the Slice 1 `users`/`sessions` tables are untouched).
+- **Alternatives:** a destructive drop/recreate (breaks NFR-009 restart persistence); separate migration files (unnecessary for two versions in a POC).
+- **Consequence:** the same `create_app()` boots against a fresh file or an existing Slice 1 file; Slice 1 restart tests still pass on the v2 schema.
+
+## AD-11 — `BEGIN IMMEDIATE` write transactions with a per-write-transaction admin re-check
+
+- **Driver:** AC-2.5 (last-ADMIN under concurrency), AC-2.9 (privilege change on the very next request), SEC-014/SEC-015/SEC-032.
+- **Decision:** `app/db.py::write_transaction` opens a connection, issues `BEGIN IMMEDIATE` (serializing writers), yields, and commits/rolls back atomically. Every membership mutation depends on `deps.require_workspace_admin`, then **re-checks** ADMIN inside the write transaction via `workspaces.require_admin(conn, wid, actor_id)` so a demotion that lands between the dependency read and the write lock cannot authorize a stale write.
+- **Alternatives:** relying only on the dependency's pre-transaction read (TOCTOU window under concurrent demotion); optimistic version columns (overkill for SQLite's single-writer model).
+- **Consequence:** concurrent demotion/removal tests cannot leave zero ADMINs; all role changes take effect on the next request with no token change.
+
+## AD-12 — Last-ADMIN invariant enforced by conditional SQL, not select-then-write
+
+- **Driver:** AC-2.5, SEC-015.
+- **Decision:** `app/store/workspaces.py::update_member_role` runs `UPDATE workspace_members SET role=? ... WHERE workspace_id=? AND user_id=? AND (role <> 'ADMIN' OR (SELECT COUNT(*) FROM workspace_members WHERE workspace_id=? AND role='ADMIN') > 1)`; `remove_member` runs an analogous conditional `DELETE`. A zero rowcount means the operation would remove the last ADMIN → `LastAdminError` → `app/errors.py::last_admin_conflict_error()` → `409 CONFLICT` with message "Workspace must retain at least one ADMIN".
+- **Alternatives:** counting admins in Python then writing (racy without the write lock, loses under concurrent transactions); application-level locks (do not survive multi-process).
+- **Consequence:** the invariant is enforced atomically inside the database in every concurrent ordering; tests assert "exactly one winner, at least one ADMIN remains" rather than a specific loser status (a losing actor may itself have been demoted/removed first, so 403/404/409 are all legitimate).
+
+## AD-13 — Append-only activity store with a closed canonical vocabulary
+
+- **Driver:** SEC-030/031/032; `06-API-CONTRACT-REFERENCE.md` canonical 16-action vocabulary.
+- **Decision:** `app/store/activity.py` defines the exact 16 canonical action strings and 5 target types, exposes only `record(conn, ...)` (an `INSERT` that runs inside the caller's write transaction), `to_public`, `count_for_workspace`, and `list_for_workspace` (newest-first, `ORDER BY created_at DESC`, paginated). No HTTP route mutates or deletes events; the feed route (`GET /api/workspaces/{wid}/activity`) is read-only.
+- **Alternatives:** a generic audit log table with free-text action (weakens SEC-030 and the contract's exact-string requirement); a background activity writer (breaks SEC-032 atomicity with the business mutation).
+- **Consequence:** every membership mutation's event commits or rolls back together with the membership change (`test_failed_writes_roll_back_activity_events`); `POST`/`PATCH`/`DELETE` on `/activity` yield 404/405 with history untouched.
+
+## AD-14 — Role-safe directory computed per caller, not filtered in SQL by role
+
+- **Driver:** AC-2.7 (ADMIN sees `email`, MEMBER sees it omitted), AC-2.4 (role change flips visibility immediately).
+- **Decision:** `workspaces.list_members` returns all rows for the workspace; `to_member_public(row, include_email)` builds `{user_id, display_name, role}` plus `email` only when `include_email` is true; `list_members` route passes `include_email = (member["role"] == "ADMIN")` from the per-request membership read. A MEMBER caller never receives the key (not `null`).
+- **Alternatives:** a separate SQL projection per role (duplicate queries); always returning `email` (violates AC-2.7).
+- **Consequence:** a role change via `PATCH` changes the next `GET /members` response immediately with no caching layer to invalidate.
+
+## AD-15 — Stub workspace-scoped read routes mirror the final contract
+
+- **Driver:** Issue #3 scope (projects/issues/comments/dashboard arrive later) + AC-2.6 (every workspace-scoped URL must 404 for non-members) + AC-2.2 (tenant scoping).
+- **Decision:** `app/routers/workspace_resources.py` registers only the `GET` routes needed to prove tenant isolation: `/{wid}/projects` → `{items: []}`, `/{wid}/issues`, `/{wid}/issues/{iid}/comments` → paginated empty envelopes, `/{wid}/activity` → real paginated feed, `/{wid}/dashboard` → zeroed aggregates. All depend on `require_workspace_member`, so non-members get `404` identically to an unknown workspace. Mutating verbs are deliberately unregistered and yield `405 METHOD_NOT_ALLOWED`.
+- **Alternatives:** not registering these routes until Slice 3 (would make AC-2.6 only partially provable now); returning 501 (non-contractual).
+- **Consequence:** AC-2.6 is provable across every workspace-scoped path today; later slices replace each stub body with the real query without changing the auth/isolation layer.
+
+---
+
+# Appendix — ARCHITECTURE-DECISIONS.md — Slice 1 (Issue #1)
 
 Each decision cites the spec driver from `01-AGENT-INPUT/`. Alternatives considered are noted where the choice was non-trivial.
 

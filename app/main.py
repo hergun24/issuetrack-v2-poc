@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import config, db, errors
-from .routers import auth, health, me
+from .routers import auth, health, me, workspace_resources, workspaces
 
 logger = logging.getLogger("issuetrack")
 
@@ -108,5 +108,7 @@ def create_app(db_path: str | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(me.router)
+    app.include_router(workspaces.router)
+    app.include_router(workspace_resources.router)
 
     return app

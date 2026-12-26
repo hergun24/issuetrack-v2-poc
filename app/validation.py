@@ -92,3 +92,63 @@ def parse_profile_patch(body: dict) -> dict:
         raise _fail("display_name", "is required")
     return {"display_name": validate_display_name(
         _require_str(body, "display_name"))}
+
+
+# --- Workspaces & membership (Slice 2) ------------------------------------
+
+ROLE_VALUES = ("ADMIN", "MEMBER")
+
+
+def validate_role(value: str) -> str:
+    """Membership role must be exactly `ADMIN` or `MEMBER`."""
+    if value not in ROLE_VALUES:
+        raise _fail("role", "must be one of ADMIN, MEMBER")
+    return value
+
+
+def validate_workspace_name(value: str) -> str:
+    """Workspace name is trimmed; 1–100 characters after trim."""
+    trimmed = value.strip()
+    if len(trimmed) < config.WORKSPACE_NAME_MIN or \
+            len(trimmed) > config.WORKSPACE_NAME_MAX:
+        raise _fail("name",
+                    f"must be {config.WORKSPACE_NAME_MIN}-"
+                    f"{config.WORKSPACE_NAME_MAX} chars")
+    return trimmed
+
+
+def parse_workspace_create(body: dict) -> dict:
+    """POST /api/workspaces body: only `name` is accepted (workspace id is
+    server-generated; any `id`/`role`/`workspace_id` in the payload is
+    ignored — SEC-013 mass-assignment protection)."""
+    return {"name": validate_workspace_name(_require_str(body, "name"))}
+
+
+def parse_member_add(body: dict) -> dict:
+    """POST /api/workspaces/{wid}/members body: `{email, role}`."""
+    email = validate_email(_require_str(body, "email"))
+    role = validate_role(_require_str(body, "role"))
+    return {"email": email, "role": role}
+
+
+def parse_member_role_patch(body: dict) -> dict:
+    """PATCH /api/workspaces/{wid}/members/{userId} body: `{role}`.
+
+    Only `role` is read; `user_id`, `workspace_id`, `email` and any other
+    field in the payload are ignored (SEC-013).
+    """
+    return {"role": validate_role(_require_str(body, "role"))}
+
+
+def build_pagination_envelope(items: list, page: int, page_size: int,
+                              total_items: int) -> dict:
+    """Standard pagination envelope per 06-API-CONTRACT-REFERENCE.md."""
+    total_pages = 0 if total_items == 0 else \
+        (total_items + page_size - 1) // page_size
+    return {
+        "items": items,
+        "page": page,
+        "page_size": page_size,
+        "total_items": total_items,
+        "total_pages": total_pages,
+    }

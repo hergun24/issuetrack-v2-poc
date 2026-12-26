@@ -55,6 +55,23 @@ def not_found_error() -> ApiError:
     return ApiError(404, "NOT_FOUND", "Resource not found")
 
 
+def forbidden_error() -> ApiError:
+    """HTTP 403 — authenticated workspace MEMBER attempting an ADMIN action."""
+    return ApiError(403, "FORBIDDEN", "Insufficient workspace role")
+
+
+def conflict_error(message: str = "Operation violates workspace invariant"
+                   ) -> ApiError:
+    """HTTP 409 — last-ADMIN demotion/removal or archived-project mutation."""
+    return ApiError(409, "CONFLICT", message)
+
+
+def last_admin_conflict_error() -> ApiError:
+    """HTTP 409 — the operation would leave a workspace with zero ADMINs."""
+    return conflict_error(
+        "Workspace must retain at least one ADMIN")
+
+
 def rate_limited_error() -> ApiError:
     """HTTP 429 — too many login attempts within the rate-limit window."""
     return ApiError(429, "RATE_LIMITED", "Too many login attempts")
