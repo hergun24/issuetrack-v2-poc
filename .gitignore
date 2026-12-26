@@ -1,13 +1,36 @@
+# Bytecode / caches
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyc
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+bandit_report.json
+
+# Virtual environments
 .venv/
 venv/
+
+# Secrets
 .env
+
+# Logs
 server.log
+*.log
+
+# Runtime SQLite artifacts (never tracked in git)
 data/*.db
 data/*.db-wal
 data/*.db-shm
+data/*.db-journal
+
+# OS artifacts
 .DS_Store
 Thumbs.db
+
+# Any stray runtime SQLite file
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
