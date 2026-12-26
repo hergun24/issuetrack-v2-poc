@@ -1,4 +1,123 @@
-# RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 1
+# RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 2 (workspaces & membership)
+
+Fresh-machine setup, gates, live boot, and UAT-02/UAT-03 walkthrough. Requires Python 3.11+ (tested on 3.12.11) and network access to PyPI only for `pip install` (runtime is fully offline, NFR-008).
+
+## 1. Clone and branch
+
+```bash
+git clone https://github.com/hergun24/issuetrack-v2-poc.git
+cd issuetrack-v2-poc
+git checkout feature/slice-2-workspaces-membership   # PR branch (or main after merge)
+```
+
+## 2. Install pinned dependencies (SEC-026)
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt     # pin set unchanged from Slice 1
+```
+
+## 3. Environment (SEC-005)
+
+Same env vars as Slice 1 (all optional): `IT_DB_PATH` (default `data/issuetrack.db`), `IT_SCRYPT_N/R/P`, `IT_LOGIN_RATE_LIMIT_MAX/WINDOW_S`, `IT_MAX_BODY_BYTES`, `IT_CORS_ORIGINS`, `IT_HOST`, `IT_PORT`. The boot migration upgrades an existing Slice-1 DB file in place (schema v1 → v2, idempotent, non-destructive).
+
+## 4. Static gates
+
+```bash
+flake8 . --count --select=E9,F63,F7,F82        # expect: 0
+bandit -r app/ -ll                              # expect: No issues identified. (1308 LOC, 0 #nosec)
+```
+
+## 5. Test suite (NFR-007)
+
+```bash
+python -B -m pytest -v                          # expect: 98 passed, 0 skipped/xfail
+python -B -m pytest tests/test_workspaces.py -v # slice-2 only: 52 passed
+```
+
+Time: ~56 s for the full suite; ~46 s for `test_workspaces.py`.
+
+## 6. Live boot (acceptance gate)
+
+```bash
+IT_DB_PATH=/tmp/it-uat2/uat.db python -B -m uvicorn run:app --host 0.0.0.0 --port 42998
+# in another shell:
+curl -i http://127.0.0.1:42998/api/health
+# expect: HTTP/1.1 200 OK  +  {"status":"ok"}
+```
+
+## 7. UAT-02 / UAT-03 walkthrough (curl outline, AC-2.8 excluded from Issue #3)
+
+Register three users (`alice@example.com`, `bob@example.com`, `charlie@example.com`) and capture bearer tokens `TA`, `TB`, `TC` via `/api/auth/login`.
+
+```bash
+# AC-2.1 — Alice creates Alpha and Beta; she is ADMIN in both, WORKSPACE_CREATED recorded
+curl -s -X POST localhost:42998/api/workspaces -H "Authorization: Bearer $TA" -d '{"name":"Alpha"}'   # 201 {id,name,role:"ADMIN"}
+curl -s -X POST localhost:42998/api/workspaces -H "Authorization: Bearer $TA" -d '{"name":"Beta"}'    # 201
+ALPHA=<id from Alpha>; BETA=<id from Beta>
+
+# AC-2.3 — Alice adds Bob as MEMBER; ghost email rejected 422
+curl -s -X POST localhost:42998/api/workspaces/$ALPHA/members -H "Authorization: Bearer $TA" -d '{"email":"bob@example.com","role":"MEMBER"}'   # 201
+curl -s -X POST localhost:42998/api/workspaces/$ALPHA/members -H "Authorization: Bearer $TA" -d '{"email":"ghost@example.com","role":"MEMBER"}' # 422
+
+# AC-2.7 — ADMIN directory includes email; MEMBER directory omits it
+curl -s localhost:42998/api/workspaces/$ALPHA/members -H "Authorization: Bearer $TA"   # email present
+curl -s localhost:42998/api/workspaces/$ALPHA/members -H "Authorization: Bearer $TB"   # no email key
+
+# AC-2.2 / AC-2.6 — Bob sees only Alpha; Charlie (non-member) gets 404 on every Alpha URL
+curl -s localhost:42998/api/workspaces -H "Authorization: Bearer $TB"                               # only Alpha, role MEMBER
+curl -s -o /dev/null -w '%{http_code}\n' localhost:42998/api/workspaces/$ALPHA/members   -H "Authorization: Bearer $TC"  # 404
+curl -s -o /dev/null -w '%{http_code}\n' localhost:42998/api/workspaces/$ALPHA/projects  -H "Authorization: Bearer $TC"  # 404
+curl -s -o /dev/null -w '%{http_code}\n' localhost:42998/api/workspaces/$ALPHA/issues    -H "Authorization: Bearer $TC"  # 404
+curl -s -o /dev/null -w '%{http_code}\n' localhost:42998/api/workspaces/$ALPHA/activity  -H "Authorization: Bearer $TC"  # 404
+curl -s -o /dev/null -w '%{http_code}\n' localhost:42998/api/workspaces/$ALPHA/dashboard -H "Authorization: Bearer $TC"  # 404
+
+# AC-2.4 / AC-2.9 — promote Bob, his next admin action works; demote, next admin action 403
+BOB=<bob user_id>
+curl -s -X PATCH localhost:42998/api/workspaces/$ALPHA/members/$BOB -H "Authorization: Bearer $TA" -d '{"role":"ADMIN"}'  # 200
+curl -s -X POST  localhost:42998/api/workspaces/$ALPHA/members -H "Authorization: Bearer $TB" -d '{"email":"charlie@example.com","role":"MEMBER"}' # 201
+curl -s -X PATCH localhost:42998/api/workspaces/$ALPHA/members/$BOB -H "Authorization: Bearer $TA" -d '{"role":"MEMBER"}'  # 200
+curl -s -X POST  localhost:42998/api/workspaces/$ALPHA/members -H "Authorization: Bearer $TB" -d '{"email":"dave@example.com","role":"MEMBER"}' # 403 FORBIDDEN
+
+# AC-2.5 — sole ADMIN self-demote/self-remove on Beta → 409; remove Bob from Alpha → 204
+curl -s -X PATCH  localhost:42998/api/workspaces/$BETA/members/<alice_id> -H "Authorization: Bearer $TA" -d '{"role":"MEMBER"}'   # 409 CONFLICT
+curl -s -X DELETE localhost:42998/api/workspaces/$BETA/members/<alice_id> -H "Authorization: Bearer $TA"                           # 409 CONFLICT
+curl -s -X DELETE localhost:42998/api/workspaces/$ALPHA/members/$BOB -H "Authorization: Bearer $TA"                               # 204
+
+# AC-2.9 — Bob's next workspace requests are 404 with the same still-valid token
+curl -s -o /dev/null -w '%{http_code}\n' localhost:42998/api/workspaces/$ALPHA/issues  -H "Authorization: Bearer $TB"   # 404
+curl -s localhost:42998/api/workspaces -H "Authorization: Bearer $TB"                                                    # {"items":[]}
+curl -s localhost:42998/api/me -H "Authorization: Bearer $TB"                                                           # 200 (token still valid)
+
+# Activity feed (newest-first): WORKSPACE_CREATED, MEMBER_ADDED, MEMBER_ROLE_CHANGED, MEMBER_REMOVED
+curl -s "localhost:42998/api/workspaces/$ALPHA/activity?page=1&page_size=50" -H "Authorization: Bearer $TA"
+
+# Stub routes for members
+curl -s localhost:42998/api/workspaces/$ALPHA/projects   -H "Authorization: Bearer $TA"   # {"items":[]}
+curl -s localhost:42998/api/workspaces/$ALPHA/issues     -H "Authorization: Bearer $TA"   # empty paginated envelope
+curl -s localhost:42998/api/workspaces/$ALPHA/dashboard  -H "Authorization: Bearer $TA"   # zeroed aggregates
+```
+
+Expected evidence from the recorded run is in `TEST-EXECUTION-REPORT.md` §4.2. **AC-2.8 is out of scope for Issue #3** — removing a member does not yet unassign issues (see KNOWN-LIMITATIONS.md).
+
+## 8. Stop the server
+
+```bash
+ps aux | grep '[u]vicorn run:app'     # find the exact PID
+kill <pid>
+```
+
+## 9. Artifacts
+
+- `evidence/TEST-EXECUTION-REPORT.md` §4.2 — full live UAT-02/UAT-03 transcript
+- `evidence/TRACEABILITY-MATRIX.md` — AC-2.1..2.7, 2.9 → tests/live evidence
+- `evidence/SECURITY-AUDIT-REPORT.md` — bandit + SEC-010..015, SEC-030..032
+- `evidence/KNOWN-LIMITATIONS.md` — AC-2.8 and stub-route scope
+
+---
+
+# Appendix — RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 1
 
 Fresh-machine setup, gates, live boot, and UAT-01 walkthrough. Requires Python 3.11+ (tested on 3.12.11) and network access to PyPI only for `pip install` (runtime is fully offline, NFR-008).
 

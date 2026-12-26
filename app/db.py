@@ -17,7 +17,7 @@ from contextlib import contextmanager
 
 from . import config
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -38,6 +38,40 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id    ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    id          TEXT PRIMARY KEY CHECK (length(id) <= 64),
+    name        TEXT NOT NULL,
+    created_by  TEXT NOT NULL REFERENCES users(id),
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspace_members (
+    id            TEXT PRIMARY KEY CHECK (length(id) <= 64),
+    workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id       TEXT NOT NULL REFERENCES users(id),
+    role          TEXT NOT NULL CHECK (role IN ('ADMIN', 'MEMBER')),
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    UNIQUE (workspace_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_members_ws    ON workspace_members(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_workspace_members_user  ON workspace_members(user_id);
+
+CREATE TABLE IF NOT EXISTS activity_events (
+    id            TEXT PRIMARY KEY CHECK (length(id) <= 64),
+    workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    actor_id      TEXT NOT NULL REFERENCES users(id),
+    action        TEXT NOT NULL,
+    target_type   TEXT NOT NULL CHECK (target_type IN
+                     ('workspace', 'user', 'project', 'issue', 'comment')),
+    target_id     TEXT,
+    created_at    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_ws_time ON activity_events(workspace_id, created_at);
 """
 
 
@@ -66,6 +100,26 @@ def get_connection(db_path: str | None = None) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+@contextmanager
+def write_transaction(db_path: str | None = None) -> Iterator[sqlite3.Connection]:
+    """Write transaction taking the database write lock up front.
+
+    `BEGIN IMMEDIATE` serializes writers so check-then-act invariants (the
+    last-ADMIN rule, SEC-015) and business state + its `ActivityEvent` row
+    (SEC-032) commit atomically across concurrent connections.
+    """
+    conn = connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _get_user_version(conn: sqlite3.Connection) -> int:
     row = conn.execute("PRAGMA user_version").fetchone()
     return int(row[0])
@@ -76,9 +130,9 @@ def migrate(db_path: str | None = None) -> None:
     config.ensure_parent_dir(db_path or config.DB_PATH)
     with get_connection(db_path) as conn:
         version = _get_user_version(conn)
-        if version < 1:
+        if version < SCHEMA_VERSION:
             conn.executescript(_SCHEMA_SQL)
-            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            conn.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
 
 
 def new_id() -> str:

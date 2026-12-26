@@ -1,4 +1,55 @@
-# CHANGE-SUMMARY.md — Slice 1: skeleton, SQLite, health, auth & profile
+# CHANGE-SUMMARY.md — Slice 2: workspaces & membership (Issue #3)
+
+**Issue:** #3 · **Branch:** `feature/slice-2-workspaces-membership` (off `main` @ `67a3606`)
+**Date:** 2026-12-26
+
+## What this PR delivers
+
+Workspace tenancy and role-based membership on top of the Slice 1 auth
+foundation: `GET/POST /api/workspaces`, `GET/POST/PATCH/DELETE
+/api/workspaces/{wid}/members`, atomic `ActivityEvent` logging
+(`WORKSPACE_CREATED`, `MEMBER_ADDED`, `MEMBER_REMOVED`,
+`MEMBER_ROLE_CHANGED`), last-ADMIN invariant, tenant isolation
+(non-member → 404), and member-only read stubs for `.../projects`,
+`.../issues`, `.../activity`, `.../dashboard`. AC-2.8 (auto-unassign on
+removal) is out of scope per the issue.
+
+## New files
+
+| File | Purpose |
+|---|---|
+| `app/store/workspaces.py` | Workspace + membership data layer: `create_workspace`, `list_for_user`, `find_member`, `require_membership`, `require_admin`, `list_members`, `count_admins`, `add_member`, `update_member_role` (conditional last-ADMIN guard), `remove_member` (conditional last-ADMIN guard), `LastAdminError`. |
+| `app/store/activity.py` | Append-only `ActivityEvent` store: closed 16-action vocabulary (`CANONICAL_ACTIONS`), `record()` (must be called in caller's tx), `to_public()`, `count_for_workspace()`, `list_for_workspace()` (newest-first, paginated). |
+| `app/routers/workspaces.py` | All workspace/membership endpoints: `GET/POST /api/workspaces`, `GET/POST /{wid}/members`, `PATCH/DELETE /{wid}/members/{userId}`. Admin re-check inside `BEGIN IMMEDIATE` tx (no TOCTOU). |
+| `app/routers/workspace_resources.py` | Member-only GET stubs: `/{wid}/projects`, `/{wid}/issues`, `/{wid}/issues/{iid}/comments`, `/{wid}/activity` (real paginated feed), `/{wid}/dashboard` (empty envelope). |
+| `tests/test_workspaces.py` | 52 tests covering AC-2.1..2.7, AC-2.9, SEC-010..015, SEC-030..032, plus concurrency races and schema-invariant tests. |
+
+## Modified files
+
+- `app/db.py` — schema v2: `workspaces`, `workspace_members`, `activity_events` tables + indexes + FKs; `write_transaction()` context manager (`BEGIN IMMEDIATE`); `migrate()` now version-gated.
+- `app/deps.py` — `require_workspace_member(wid)`, `require_workspace_admin(wid)`, `parse_page_params(request)`; `_resolve_workspace` 404 gate.
+- `app/errors.py` — `forbidden_error()` (403), `conflict_error()` / `last_admin_conflict_error()` (409).
+- `app/config.py` — `WORKSPACE_NAME_MIN/MAX`, `PAGE_DEFAULT`, `PAGE_SIZE_DEFAULT/MIN/MAX`.
+- `app/validation.py` — `ROLE_VALUES`, `validate_role`, `validate_workspace_name`, `parse_workspace_create`, `parse_member_add`, `parse_member_role_patch`, `build_pagination_envelope`.
+- `app/main.py` — registers `workspaces` + `workspace_resources` routers.
+
+## Notable decisions
+
+1. **In-transaction admin re-check** — every `write_transaction` calls `_require_admin_in_tx` so a concurrent demotion that lands between the dependency's read and the write lock cannot grant a stale ADMIN the write.
+2. **Conditional SQL for last-ADMIN guard** — `UPDATE ... WHERE role='ADMIN' AND (SELECT COUNT(*) ... > 1)` and `DELETE ... WHERE role='MEMBER' OR (SELECT COUNT(*) ... > 1)` are the race-proof enforcement: under `BEGIN IMMEDIATE` the rowcount check is atomic.
+3. **Activity events are append-only** — the store module exposes only `INSERT` and `SELECT`; there is no HTTP route that mutates or deletes them (SEC-031).
+4. **`GET /{wid}/activity` is real, not a stub** — it returns a paginated newest-first feed of the 16 canonical action types; the other stubs (`projects`, `issues`, `issues/{iid}/comments`, `dashboard`) return empty/zero envelopes as the issue allows.
+5. **`PATCH`/`POST`/`DELETE` on stub collections are not registered** — an unregistered verb on an existing path yields the standard `405 METHOD_NOT_ALLOWED` envelope; this is contract-correct (those verbs are out of Issue #3 scope).
+
+## Out of scope (later slices)
+
+- AC-2.8: auto-unassignment of issues on member removal (requires issues domain).
+- AC-3.x (projects), AC-4.x (issues), AC-5.x (comments), AC-6.x (dashboard metrics) — stub routes exist but return empty/zero envelopes.
+- Static UI (AC-7.3) — not in this slice.
+
+---
+
+## Appendix — Slice 1 (Issue #1): skeleton, SQLite, health, auth & profile
 
 **Issue:** #1 · **Branch:** `feature/slice-1-skeleton-auth-profile` (off `main` @ `16d5661`)
 **Date:** 2026-12-26

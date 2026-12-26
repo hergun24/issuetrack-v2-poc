@@ -42,6 +42,16 @@ PASSWORD_MAX = 128
 DISPLAY_NAME_MIN = 1
 DISPLAY_NAME_MAX = 100
 
+# --- Workspace / membership limits (06-API-CONTRACT-REFERENCE.md) ---------
+WORKSPACE_NAME_MIN = 1
+WORKSPACE_NAME_MAX = 100
+
+# --- Pagination defaults and bounds ---------------------------------------
+PAGE_DEFAULT = 1
+PAGE_SIZE_DEFAULT = 20
+PAGE_SIZE_MIN = 1
+PAGE_SIZE_MAX = 100
+
 
 def ensure_parent_dir(path: str | Path) -> Path:
     """Create the parent directory for a database file path if needed."""

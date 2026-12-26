@@ -1,4 +1,33 @@
-# KNOWN-LIMITATIONS.md — Slice 1 (Issue #1)
+# KNOWN-LIMITATIONS.md — Slice 2 (Issue #3: workspaces & membership)
+
+Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #3 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
+
+## Functional scope (explicitly out of scope for Issue #3)
+
+- **AC-2.8** (member removal auto-unassigns workspace issues + `MEMBER_ISSUES_UNASSIGNED` events) is **not implemented** — there is no issues domain yet. `DELETE /api/workspaces/{wid}/members/{userId}` currently just removes the membership and records `MEMBER_REMOVED`. When the issues slice lands, removal must additionally set `assignee_id = NULL` on that workspace's issues and emit the unassign events in the same transaction.
+- Projects (AC-3.x), issues (AC-4.x), comments (AC-5.x), dashboard metrics (AC-6.x) are **not implemented**. Only member-only `GET` stubs exist (`.../projects` → `{items:[]}`, `.../issues` → paginated empty, `.../issues/{iid}/comments` → paginated empty, `.../dashboard` → zeroed aggregates) so tenant isolation can be proven on every workspace-scoped URL. The **activity feed** route `GET /api/workspaces/{wid}/activity` *is* real (it serves the events recorded by this slice).
+- Static browser UI (AC-7.3) is not in this slice.
+
+## Technical trade-offs (accepted for POC scale)
+
+| # | Limitation | Why accepted | Follow-up |
+|---|---|---|---|
+| 1 | `GET /{wid}/projects`, `/{wid}/issues`, `/{wid}/issues/{iid}/comments`, `/{wid}/dashboard` return empty/zeroed stubs regardless of workspace state. | The domains arrive in later slices; the issue explicitly allows stubs and requires AC-2.6 isolation on these URLs now. | Replace each stub body with the real query in Slices 3–6; the auth/isolation dependency stays unchanged. |
+| 2 | Mutating verbs on the stub collections are not registered. | Out of Issue #3 scope; unregistered verbs correctly return `405 METHOD_NOT_ALLOWED` per the contract envelope. | Register them with their domains. |
+| 3 | Activity `created_at` is minute/second resolution UTC ISO-8601 (`...Z`); multiple events in the same second order deterministically by `created_at DESC` with the rowid as an implicit tiebreak. | Sequential list semantics are sufficient for the feed; no event ordering AC requires sub-second precision. | Add a monotonic sequence column if a future AC requires strict intra-second ordering. |
+| 4 | Last-ADMIN enforcement relies on SQLite `BEGIN IMMEDIATE` serializing writers within one process/one DB file (server is single-process uvicorn). | POC runtime is one uvicorn process against one SQLite file; `busy_timeout=30000` + `BEGIN IMMEDIATE` is sufficient and proven by concurrent-request tests. | A multi-process write topology would need the same conditional SQL (already race-safe at the DB level) plus a shared DB; the invariant itself is in the database, not in process memory. |
+| 5 | No workspace deletion, rename, or archive endpoint. | Not in the Issue #3 contract (only `GET/POST /api/workspaces`). | Add in a later slice if the contract expands. |
+| 6 | Inviting users who have not registered is impossible (only existing users can be added by email). | AC-2.3 explicitly requires `422` for unregistered emails and forbids creating user accounts. | None — this is the specified behaviour. |
+| 7 | No pagination on `GET /api/workspaces` or `GET /{wid}/members`. | The contract specifies a flat `{items: [...]}` for both. | Add pagination only if the contract changes. |
+| 8 | `PATCH /{wid}/members/{userId}` on a no-op role change does not record `MEMBER_ROLE_CHANGED`. | "Role changed" should mean it actually changed; the AC implies a change between MEMBER and ADMIN. | None — documented behaviour. |
+
+## Environmental note
+
+- All Slice 2 gate results were produced with the pinned set in `requirements.txt` (fastapi 0.168.5, starlette 1.11.2, uvicorn 0.58.0, pydantic 2.14.4, httpx 0.28.1, pytest 9.2.0, flake8 7.5.0, bandit 1.9.4). The live UAT ran real `uvicorn` on port 42998 against an isolated `IT_DB_PATH`.
+
+---
+
+# Appendix — KNOWN-LIMITATIONS.md — Slice 1 (Issue #1)
 
 Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #1 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
 
