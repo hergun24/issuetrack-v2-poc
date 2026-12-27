@@ -1,4 +1,58 @@
-# CHANGE-SUMMARY.md — Slice 2: workspaces & membership (Issue #3)
+# CHANGE-SUMMARY.md — Slice 3: projects lifecycle, archive rules, dashboard (Issue #5)
+
+**Issue:** #5 · **Branch:** `feature/slice-3-projects-lifecycle` (off `main` @ `eda9150`)
+**Date:** 2026-12-27
+
+## What this PR delivers
+
+Full projects domain and the archive/read-only + dashboard-exclusion rules
+(AC-3.1..AC-3.6, UAT-04): `GET/POST /api/workspaces/{wid}/projects`,
+`GET/PATCH /api/workspaces/{wid}/projects/{pid}`, atomic activity events
+(`PROJECT_CREATED`, `PROJECT_UPDATED`, `PROJECT_ARCHIVED`,
+`PROJECT_UNARCHIVED`), plus the **minimal** issues/comments/dashboard subset
+needed to prove AC-3.4 and AC-3.6 (`POST/PATCH/DELETE/GET /issues`,
+`GET /issues/{iid}`, `POST/GET /issues/{iid}/comments`, `GET /dashboard` with
+real `status_totals`, `priority_totals`, `overdue_count`,
+`overdue_issue_ids`).
+
+The Slice 2 GET stubs for `projects`, `issues`, `comments`, `dashboard` are
+**replaced** with real implementations (unchanged auth/isolation dependency,
+so AC-2.6/AC-2.2 isolation stays intact).
+
+## New files
+
+| File | Purpose |
+|---|---|
+| `app/store/projects.py` | Project data layer: `to_public` (`archived` bool), `create_project`, `list_for_workspace` (active + archived), `find_project` (workspace-scoped), `update_project` (fixed-column `UPDATE`, `workspace_id` never mutated). |
+| `app/store/issues.py` | Minimal issue/comment data layer: `find_issue` (non-deleted, workspace-scoped), `create_issue`, `update_issue`, `list_for_workspace`, `create_comment`, `list_comments`, `count_comments`, `today_utc()`, and `dashboard_aggregates` (JOIN `projects`, excludes `p.archived = 1`, overdue = `due_date < today UTC` and status ∉ {RESOLVED,CLOSED}). |
+| `tests/test_projects_slice3.py` | 29 tests covering AC-3.1..AC-3.6, the archived-project conflict matrix, activity event selection, and cross-workspace isolation. |
+| `scripts/uat04_probe.py` | Reproducible live UAT-04 probe (spawns `uvicorn run:app` on an isolated DB, exercises the whole scenario, writes `evidence/uat-04-results.json`). |
+| `evidence/uat-04-results.json` | Live UAT-04 transcript: 24/24 checks passed. |
+
+## Modified files
+
+- `app/db.py` — schema v3: `projects`, `issues`, `comments` tables + CHECK vocabularies (`archived IN (0,1)`, issue `type`/`status`/`priority` enums, `deleted IN (0,1)`) + indexes `idx_projects_ws`, `idx_issues_ws`, `idx_issues_project`, `idx_issues_assignee`, `idx_comments_issue`. Forward-only `CREATE TABLE IF NOT EXISTS` migration from v2/v1 (no data loss).
+- `app/config.py` — `PROJECT_NAME_MIN/MAX` (1/200), `PROJECT_DESCRIPTION_MAX` (2000), `ISSUE_TITLE_MIN/MAX` (1/200), `ISSUE_DESCRIPTION_MAX` (5000), `COMMENT_BODY_MIN/MAX` (1/2000).
+- `app/validation.py` — `validate_project_name`, `_optional_text` (whitespace-only → `null`), `parse_project_create` (ignores spoofed `workspace_id`/`id`/`archived`), `parse_project_patch` (subset of `name`/`description`/`archived`; boolean-only `archived`; never `workspace_id`), `validate_issue_title`, `validate_enum`, `validate_due_date` (strict `YYYY-MM-DD`), `validate_assignee_id`, `parse_issue_create` (contract defaults `BUG`/`OPEN`/`MEDIUM`), `parse_issue_patch`, `parse_comment_create`.
+- `app/routers/workspace_resources.py` — replaced all stubs with real routes (projects list/create/get/patch; issues list/create/get/patch/delete; comments list/create; dashboard aggregates); kept `GET /activity` unchanged.
+
+## Contract decisions worth calling out
+
+1. **`workspace_id` is immutable by construction.** No store function takes a new `workspace_id`; `update_project` is a fixed-column `UPDATE ... SET name, description, archived, updated_at WHERE id = ? AND workspace_id = ?`. Payload `workspace_id` (create or PATCH) is never read, so spoofing is a no-op (AC-3.2, SEC-013).
+2. **Archive protection is enforced inside the write transaction.** `_require_project_writable` resolves the project scoped to `{wid}`, returns `422` for a cross-workspace/unknown `project_id` (SEC-013), and `409 CONFLICT` for `archived = 1`. All four issue/comment mutations (create, patch, delete, comment) go through `_require_issue_writable` → project check, so the matrix is complete and no activity row is written on a rejected write (SEC-032).
+3. **All project activity events are emitted only on a real state change.** Archiving an already-archived project (or unarchiving an active one) is an idempotent `200` with no duplicate event; a metadata-only PATCH that changes nothing also emits nothing.
+4. **Dashboard aggregates are computed in one SQL pass scoped to non-archived projects.** `JOIN projects p ON p.id = i.project_id WHERE i.workspace_id = ? AND p.workspace_id = ? AND i.deleted = 0 AND p.archived = 0`; the overdue rule uses the UTC calendar date (`due_date < today UTC`, `status NOT IN ('RESOLVED','CLOSED')`), so today's due date is not overdue (NFR-010).
+5. **Comments list keeps the Slice 2 200-empty-envelope behaviour for an unknown issue id.** This preserves the existing Slice 2 test `test_stub_routes_return_empty_envelopes_for_members` (GET `/issues/any/comments` → 200, `items: []`) without weakening it; the full issues/comments domain (deleted-issue `404` on comment read, filters, all 16 transitions, AC-4.x/AC-5.x deletion rules) ships in Slice 4.
+6. **Minimal issue scope.** Only what AC-3.4/3.6 need: create (defaults per AC-4.1 contract), detail, PATCH (no transition graph — all statuses accepted, Slice 4 adds nothing to loosen), ADMIN-only soft delete, comment create/list. Filters (`?status=`, `?overdue=`), 16-transition matrix, `ISSUE_ASSIGNED`/`ISSUE_UNASSIGNED` coverage, and comment pagination depth stay out of scope per the issue.
+
+## Out of scope (later slices)
+
+- Slice 4 full issues domain: list filters, 16 transitions, deletion-rule specifics (AC-4.x), comment pagination depth, AC-2.8 (auto-unassign on member removal).
+- Slice 5 comments/activity depth (AC-5.x beyond `COMMENT_ADDED`), Slice 6 dashboard criteria (AC-6.x), Slice 7 UI (AC-7.3).
+
+---
+
+# Appendix — CHANGE-SUMMARY.md — Slice 2 (Issue #3: workspaces & membership)
 
 **Issue:** #3 · **Branch:** `feature/slice-2-workspaces-membership` (off `main` @ `67a3606`)
 **Date:** 2026-12-26

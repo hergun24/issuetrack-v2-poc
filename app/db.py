@@ -17,7 +17,7 @@ from contextlib import contextmanager
 
 from . import config
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -72,6 +72,50 @@ CREATE TABLE IF NOT EXISTS activity_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_activity_ws_time ON activity_events(workspace_id, created_at);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id           TEXT PRIMARY KEY CHECK (length(id) <= 64),
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name         TEXT NOT NULL,
+    description  TEXT,
+    archived     INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_projects_ws ON projects(workspace_id);
+
+CREATE TABLE IF NOT EXISTS issues (
+    id           TEXT PRIMARY KEY CHECK (length(id) <= 64),
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL,
+    description  TEXT,
+    type         TEXT NOT NULL CHECK (type IN ('BUG', 'TASK')),
+    status       TEXT NOT NULL CHECK (status IN
+                     ('OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED')),
+    priority     TEXT NOT NULL CHECK (priority IN
+                     ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
+    assignee_id  TEXT REFERENCES users(id),
+    due_date     TEXT,
+    deleted      INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_issues_ws        ON issues(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_issues_project   ON issues(project_id);
+CREATE INDEX IF NOT EXISTS idx_issues_assignee  ON issues(assignee_id);
+
+CREATE TABLE IF NOT EXISTS comments (
+    id         TEXT PRIMARY KEY CHECK (length(id) <= 64),
+    issue_id   TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+    author_id  TEXT NOT NULL REFERENCES users(id),
+    body       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_comments_issue ON comments(issue_id);
 """
 
 

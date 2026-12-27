@@ -1,4 +1,159 @@
-# TEST-EXECUTION-REPORT.md — Slice 2 (Issue #3: workspaces & membership)
+# TEST-EXECUTION-REPORT.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+
+**Date:** 2026-12-27 · **Python:** 3.12.16 · **OS:** Linux (container)
+**Branch:** `feature/slice-3-projects-lifecycle` (off `main` @ `eda9150`)
+**Installed stack:** fastapi 0.168.5 · starlette 1.11.2 · uvicorn 0.58.0 · pydantic 2.14.4 · httpx 0.28.1 · httpx2 2.18.2 · pytest 9.2.0 · flake8 7.5.0 · bandit 1.9.4
+
+## Gate commands and results
+
+| # | Command (verbatim) | Expected | Observed | Status |
+|---|---|---|---|---|
+| 1 | `flake8 . --count --select=E9,F63,F7,F82` | `0` (exit 0) | `0`, exit code 0 | PASS |
+| 2 | `python -B -m pytest -q` / `python -B -m pytest -v` | 100% pass, 0 skipped/xfail | `127 passed in 89.81s` — 46 Slice-1 + 52 Slice-2 + 29 Slice-3, 0 failed, 0 skipped, 0 xfail | PASS |
+| 3 | `bandit -r app/ -ll` | no unverified Medium/High | `No issues identified.` — Low/Medium/High = 0/0/0; 0 `#nosec`; 2023 LOC | PASS |
+| 4 | `python -B scripts/uat04_probe.py` (spawns real `uvicorn run:app` on port 8137 with isolated `IT_DB_PATH`) | UAT-04 all checks pass | `UAT-04: 24/24 checks passed` → `evidence/uat-04-results.json` | PASS |
+| 5 | Regression: Slice 1 + Slice 2 suites unmodified | all 98 still pass | 98/98 pass inside the 127-test run | PASS |
+
+No `pytest.mark.skip` / `pytest.mark.xfail` / `pytest.skip` / `pytest.xfail` exists in `tests/` (grep returned 0 matches).
+
+## 1. flake8 evidence
+
+```
+$ flake8 . --count --select=E9,F63,F7,F82
+0
+exit code: 0
+```
+
+## 2. pytest evidence
+
+```
+$ python -B -m pytest -v
+...
+tests/test_projects_slice3.py::test_project_schema_check_rejects_invalid_archived_value PASSED [100%]
+
+======================== 127 passed in 89.81s (0:01:29) ========================
+# PASSED lines: 127 · Slice 1: 46 · Slice 2: 52 · Slice 3: 29
+# SKIPPED/XFAIL mentions: 0
+```
+
+Slice-3 file detail (`python -B -m pytest tests/test_projects_slice3.py -v` → `29 passed in 26.38s`):
+
+```
+tests/test_projects_slice3.py::test_ac31_create_project_returns_contract_shape PASSED
+tests/test_projects_slice3.py::test_ac31_list_and_detail_include_archived_projects PASSED
+tests/test_projects_slice3.py::test_ac31_whitespace_description_normalizes_to_null PASSED
+tests/test_projects_slice3.py::test_ac32_member_creates_project_bound_to_url_workspace PASSED
+tests/test_projects_slice3.py::test_ac32_spoofed_workspace_id_in_create_body_is_ignored PASSED
+tests/test_projects_slice3.py::test_ac32_spoofed_workspace_id_in_patch_is_ignored PASSED
+tests/test_projects_slice3.py::test_ac32_create_emits_project_created_activity PASSED
+tests/test_projects_slice3.py::test_ac32_project_name_validation PASSED
+tests/test_projects_slice3.py::test_ac33_member_cannot_patch_project_name_or_description PASSED
+tests/test_projects_slice3.py::test_ac33_member_cannot_archive_project PASSED
+tests/test_projects_slice3.py::test_ac33_admin_patch_emits_project_updated_and_archived PASSED
+tests/test_projects_slice3.py::test_ac33_patch_non_existent_project_is_404 PASSED
+tests/test_projects_slice3.py::test_ac33_patch_archived_must_be_boolean PASSED
+tests/test_projects_slice3.py::test_ac33_cross_workspace_project_patch_is_404 PASSED
+tests/test_projects_slice3.py::test_ac34_archived_project_reads_return_200 PASSED
+tests/test_projects_slice3.py::test_ac34_all_issue_and_comment_writes_conflict_when_archived PASSED
+tests/test_projects_slice3.py::test_ac34_conflict_write_leaves_no_activity_event PASSED
+tests/test_projects_slice3.py::test_ac34_issue_in_active_project_still_writable PASSED
+tests/test_projects_slice3.py::test_ac35_member_unarchive_is_403_and_admin_unarchive_restores_writes PASSED
+tests/test_projects_slice3.py::test_ac35_archive_unarchive_is_idempotent_without_duplicate_events PASSED
+tests/test_projects_slice3.py::test_ac36_archived_project_issues_excluded_from_dashboard PASSED
+tests/test_projects_slice3.py::test_ac36_dashboard_shape_and_empty_workspace PASSED
+tests/test_projects_slice3.py::test_ac36_overdue_rule_excludes_future_today_and_resolved PASSED
+tests/test_projects_slice3.py::test_issue_defaults_and_comment_roundtrip PASSED
+tests/test_projects_slice3.py::test_issue_create_rejects_invalid_assignee_and_project PASSED
+tests/test_projects_slice3.py::test_issue_delete_is_admin_only_and_deleted_issue_is_404 PASSED
+tests/test_projects_slice3.py::test_cross_workspace_isolation_and_outsider_404 PASSED
+tests/test_projects_slice3.py::test_activity_covers_all_project_lifecycle_actions_and_vocabulary PASSED
+tests/test_projects_slice3.py::test_project_schema_check_rejects_invalid_archived_value PASSED
+============================= 29 passed in 26.38s ==============================
+```
+
+## 3. bandit evidence
+
+```
+$ bandit -r app/ -ll
+Test results:
+        No issues identified.
+
+Code scanned:
+        Total lines of code: 2023
+        Total lines skipped (#nosec): 0
+        Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+        Total issues (by severity):
+                Undefined: 0
+                Low: 0
+                Medium: 0
+                High: 0
+        Total issues (by confidence):
+                Undefined: 0
+                Low: 0
+                Medium: 0
+                High: 0
+Files skipped (0):
+exit code: 0
+```
+
+Two `B608` findings surfaced during development (f-string `SELECT {column_list} FROM issues` in `app/store/issues.py`) and were removed by inlining the fixed column list; the final run is clean.
+
+## 4. Live boot + UAT-04 transcript (`python -B scripts/uat04_probe.py`, real `uvicorn run:app`)
+
+```
+[PASS] server boot /api/health {'status': 'ok'}
+[PASS] 1a Bob POST /projects -> 201 201
+[PASS] 1b workspace_id immutable (spoof ignored) fa7da8ff417c4aa39f8ea3f193ad459e
+[PASS] 1c archived false on create False
+[PASS] 1d Bob POST /issues -> 201 201
+[PASS] 2a Bob PATCH project -> 403 {'error': {'code': 'FORBIDDEN', 'message': 'Insufficient workspace role'}}
+[PASS] 2b Bob archive project -> 403 {'error': {'code': 'FORBIDDEN', 'message': 'Insufficient workspace role'}}
+[PASS] 3a Alice PATCH metadata -> 200 200
+[PASS] 3b Alice archive -> 200 archived true 200
+[PASS] 3c GET projects still lists archived P1 200
+[PASS] 3d GET project detail -> 200 archived true 200
+[PASS] 3e GET issues -> 200 lists issue 200
+[PASS] 3f GET issue detail -> 200 200
+[PASS] 3g GET comments -> 200 200
+[PASS] 3h dashboard excludes archived project (overdue_count=0) {'status_totals': {'OPEN': 0, ...}, 'priority_totals': {...}, 'overdue_count': 0, 'overdue_issue_ids': []}
+[PASS] 3i issue create in archived project -> 409 {'error': {'code': 'CONFLICT', 'message': 'Project is archived; all writes are rejected'}}
+[PASS] 3j issue patch in archived project -> 409 {'error': {'code': 'CONFLICT', ...}}
+[PASS] 3k issue delete in archived project -> 409 {'error': {'code': 'CONFLICT', ...}}
+[PASS] 3l comment create in archived project -> 409 {'error': {'code': 'CONFLICT', ...}}
+[PASS] 4a Bob unarchive -> 403 {'error': {'code': 'FORBIDDEN', 'message': 'Insufficient workspace role'}}
+[PASS] 4b Alice unarchive -> 200 archived false 200
+[PASS] 4c issue patch after unarchive -> 200 200
+[PASS] 4d dashboard includes project again (overdue_count=1) {'status_totals': {'OPEN': 1, ...}, 'priority_totals': {'HIGH': 1, ...}, 'overdue_count': 1, 'overdue_issue_ids': ['...']}
+[PASS] 5a canonical project lifecycle activity events recorded ['ISSUE_CREATED', 'ISSUE_UPDATED', 'MEMBER_ADDED', 'PROJECT_ARCHIVED', 'PROJECT_CREATED', 'PROJECT_UNARCHIVED', 'PROJECT_UPDATED', 'WORKSPACE_CREATED']
+
+UAT-04: 24/24 checks passed -> evidence/uat-04-results.json
+```
+
+Full machine-readable transcript: [uat-04-results.json](uat-04-results.json). The probe is re-runnable (`python -B scripts/uat04_probe.py`) and tears its own server down.
+
+## 5. Per-AC / per-requirement automated proof (Slice 3)
+
+| AC / ID | Proven by (`tests/test_projects_slice3.py`) |
+|---|---|
+| AC-3.1 | `test_ac31_create_project_returns_contract_shape`, `test_ac31_list_and_detail_include_archived_projects`, `test_ac31_whitespace_description_normalizes_to_null` |
+| AC-3.2 | `test_ac32_member_creates_project_bound_to_url_workspace`, `test_ac32_spoofed_workspace_id_in_create_body_is_ignored`, `test_ac32_spoofed_workspace_id_in_patch_is_ignored`, `test_ac32_create_emits_project_created_activity`, `test_ac32_project_name_validation` |
+| AC-3.3 | `test_ac33_member_cannot_patch_project_name_or_description`, `test_ac33_member_cannot_archive_project`, `test_ac33_admin_patch_emits_project_updated_and_archived`, `test_ac33_patch_non_existent_project_is_404`, `test_ac33_patch_archived_must_be_boolean`, `test_ac33_cross_workspace_project_patch_is_404` |
+| AC-3.4 | `test_ac34_archived_project_reads_return_200`, `test_ac34_all_issue_and_comment_writes_conflict_when_archived`, `test_ac34_conflict_write_leaves_no_activity_event`, `test_ac34_issue_in_active_project_still_writable` |
+| AC-3.5 | `test_ac35_member_unarchive_is_403_and_admin_unarchive_restores_writes`, `test_ac35_archive_unarchive_is_idempotent_without_duplicate_events` |
+| AC-3.6 | `test_ac36_archived_project_issues_excluded_from_dashboard`, `test_ac36_dashboard_shape_and_empty_workspace`, `test_ac36_overdue_rule_excludes_future_today_and_resolved` |
+| SEC-011/012/013/014/032 | `test_cross_workspace_isolation_and_outsider_404`, `test_issue_create_rejects_invalid_assignee_and_project`, `test_ac32_spoofed_workspace_id_*`, `test_ac33_member_cannot_*`, `test_ac34_conflict_write_leaves_no_activity_event` |
+| Canonical vocabulary | `test_activity_covers_all_project_lifecycle_actions_and_vocabulary` |
+| Schema guards | `test_project_schema_check_rejects_invalid_archived_value` |
+
+## 6. Slice 1 + Slice 2 regression note
+
+All 98 pre-existing tests ran unmodified inside the 127-test run and passed **98/98**. No test was deleted, skipped, or weakened. The only behavioural reconciliation was keeping `GET /{wid}/issues/{iid}/comments` returning `200` with an empty envelope for an unknown issue id (the Slice 2 stub assertion in `test_stub_routes_return_empty_envelopes_for_members`); the record `404` rule for deleted/unknown issue comment reads lands with the full comments domain in Slice 4, and this deferral is recorded in `KNOWN-LIMITATIONS.md`.
+
+---
+
+# Appendix — TEST-EXECUTION-REPORT.md — Slice 2 (Issue #3: workspaces & membership)
 
 **Date:** 2026-12-26 · **Python:** 3.12.11 · **OS:** Linux (container)
 **Branch:** `feature/slice-2-workspaces-membership` (off `main` @ `67a3606`)

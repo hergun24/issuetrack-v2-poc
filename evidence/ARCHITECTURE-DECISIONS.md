@@ -1,4 +1,52 @@
-# ARCHITECTURE-DECISIONS.md — Slice 2 (Issue #3: workspaces & membership)
+# ARCHITECTURE-DECISIONS.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+
+Each decision cites the spec driver from `01-AGENT-INPUT/`. Alternatives considered are noted where the choice was non-trivial.
+
+## AD-16 — Schema v3 migrated forward-only from v2 (projects, issues, comments)
+
+- **Driver:** 04-TECHNICAL-CONSTRAINTS (SQLite file DB, boot-time idempotent migrations); AC-3.1..3.6; SEC-030.
+- **Decision:** `app/db.py` bumps `SCHEMA_VERSION` to 3 and adds `projects` (`archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1))`), `issues` (`type/status/priority` CHECK vocabularies, `deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0,1))`, `FOREIGN KEY(project_id) REFERENCES projects(id)`), and `comments` (`FOREIGN KEY(issue_id) REFERENCES issues(id)`), plus indexes on `projects(workspace_id)`, `issues(workspace_id)`, `issues(project_id)`, `issues(assignee_id)`, `comments(issue_id)`. `migrate()` uses `CREATE TABLE IF NOT EXISTS` + the `schema_migrations` row, so booting an existing v1/v2 DB upgrades in place with no data loss.
+- **Alternatives:** destructive recreate (breaks NFR-009); separate migration files (overkill for a 3-version POC).
+- **Consequence:** Slice 1 & 2 restart/persistence tests still pass on the v3 schema; `bool(row["archived"])` is a clean boolean boundary.
+
+## AD-17 — `workspace_id` immutable by construction (projects)
+
+- **Driver:** AC-3.2 (`workspace_id` immutable; spoofed body ignored); SEC-013.
+- **Decision:** `app/store/projects.py::update_project` takes only `(conn, workspace_id, project_id, parsed)` and runs a **fixed-column** `UPDATE projects SET name = ?, description = ?, archived = ?, updated_at = ? WHERE id = ? AND workspace_id = ?`. `parse_project_create` / `parse_project_patch` never read `workspace_id`, `id`, or `created_at` from the body. There is no code path that can write a `workspace_id` other than the URL's `wid`.
+- **Alternatives:** read `workspace_id` from the body when present (would allow cross-tenant rebinding); an ORM mass-assign (implicit risk).
+- **Consequence:** `test_ac32_spoofed_workspace_id_in_create_body_is_ignored` and `..._in_patch_is_ignored` prove the DB row never changes `workspace_id`.
+
+## AD-18 — Archive read-only gate enforced once, inside the write transaction
+
+- **Driver:** AC-3.4 (archived project: reads `200`, all writes `409 CONFLICT`).
+- **Decision:** `app/routers/workspace_resources.py::_require_project_writable` resolves the project scoped to `{wid}` and raises `409 CONFLICT` if `archived`; `_require_issue_writable` first resolves a non-deleted issue in `{wid}` then calls `_require_project_writable`. All four write routes (`create_issue`, `patch_issue`, `delete_issue`, `create_comment`) call one of these helpers *inside* the `write_transaction` before any `INSERT`/`UPDATE`, so no write and no activity event can commit for an archived project. `GET` routes never call the gate.
+- **Alternatives:** guarding only `create_issue` (would let `PATCH`/`DELETE`/comment writes slip through for issues created before archiving); filtering in the router dependency (does not cover per-issue project lookup).
+- **Consequence:** the full matrix (`POST /issues`, `PATCH /issues/{iid}`, `DELETE /issues/{iid}`, `POST /comments`) returns `409` and leaves the activity log unchanged (`test_ac34_conflict_write_leaves_no_activity_event`).
+
+## AD-19 — Activity events majored on state change only (no duplicate/idempotent events)
+
+- **Driver:** AC-3.3 (`PROJECT_UPDATED`, `PROJECT_ARCHIVED`), AC-3.5 (`PROJECT_UNARCHIVED`); SEC-030 (canonical vocabulary).
+- **Decision:** `patch_project` derives events from the **diff** between the existing row and the parsed patch: `PROJECT_ARCHIVED` when `archived` flips `0→1`, `PROJECT_UNARCHIVED` when `1→0`, `PROJECT_UPDATED` when any non-archive field actually changed. A re-archive or a no-op PATCH emits nothing.
+- **Alternatives:** emit an event on every PATCH (pollutes the feed with idempotent noise; AC-3.3/3.5 imply a transition).
+- **Consequence:** `test_ac35_archive_unarchive_is_idempotent_without_duplicate_events` asserts exactly one `PROJECT_ARCHIVED` and one `PROJECT_UNARCHIVED`.
+
+## AD-20 — Single-pass SQL dashboard aggregates excluding archived projects
+
+- **Driver:** AC-3.6 (archived-project issues excluded from `status_totals`, `priority_totals`, `overdue_count`, `overdue_issue_ids`); NFR-010 (UTC calendar dates).
+- **Decision:** `app/store/issues.py::dashboard_aggregates` runs one grouped `SELECT status, priority, COUNT(*)` and one `SELECT id` for overdue, both `JOIN projects p ON p.id = i.project_id WHERE i.workspace_id = ? AND p.workspace_id = ? AND i.deleted = 0 AND p.archived = 0`; overdue is `due_date IS NOT NULL AND due_date < today_utc() AND status NOT IN ('RESOLVED','CLOSED')`. The four envelope keys are always present with zero values, preserving the Slice 2 dashboard shape.
+- **Alternatives:** compute in Python after loading all issues (fine at POC scale but slower/unbounded); filter archived in the router (would miss the `JOIN` scoping).
+- **Consequence:** archiving a project immediately drops its issues from every aggregate; unarchiving restores them (`test_ac36_archived_project_issues_excluded_from_dashboard`).
+
+## AD-21 — Minimal issues/comments surface for AC-3.4/3.6, keeping Slice 2 stubs green
+
+- **Driver:** Issue #5 scope (full issues domain deferred to Slice 4); constraint "never delete/skip existing tests".
+- **Decision:** only `POST/GET/PATCH/DELETE` issues, `GET /issues/{iid}`, and `POST/GET /issues/{iid}/comments` are registered, with contract defaults on create and event selection via `_issue_patch_action`. `GET /issues/{iid}/comments` deliberately returns `200` + empty envelope for an unknown issue id to keep the Slice 2 stub assertion (`test_stub_routes_return_empty_envelopes_for_members`), rather than forcing a `404` that would break an existing test. The record `404` for deleted/unknown issue comment reads is recorded as a known limitation for Slice 4.
+- **Alternatives:** implement the full Slice 4 issues domain now (over-scope, larger PR); force `404` on unknown-issue comment reads (would break an existing Slice 2 test and violate "never weaken tests").
+- **Consequence:** AC-3.4/3.6 are provable end-to-end today; the Slice 2 suite stays 98/98 green unmodified.
+
+---
+
+# Appendix — ARCHITECTURE-DECISIONS.md — Slice 2 (Issue #3: workspaces & membership)
 
 Each decision cites the spec driver from `01-AGENT-INPUT/`. Alternatives considered are noted where the choice was non-trivial.
 

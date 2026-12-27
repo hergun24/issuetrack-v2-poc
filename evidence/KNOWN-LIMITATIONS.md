@@ -1,4 +1,34 @@
-# KNOWN-LIMITATIONS.md — Slice 2 (Issue #3: workspaces & membership)
+# KNOWN-LIMITATIONS.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+
+Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #5 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
+
+## Functional scope (explicitly out of scope for Issue #5)
+
+- **AC-2.8** (member removal auto-unassigns workspace issues + `MEMBER_ISSUES_UNASSIGNED` events) remains **deferred** per the issue. `DELETE /api/workspaces/{wid}/members/{userId}` still only records `MEMBER_REMOVED`. The unassign-on-removal behaviour lands with the full issues domain in Slice 4.
+- **Slice 4 full issues domain**: list filters (`?status=`, `?priority=`, `?assignee_id=`, `?overdue=`), the 16-pair unrestricted status-transition matrix, comment-paginated depth, and the deleted-issue `404`-on-comment-read rule (AC-4.x / AC-5.1). This slice ships the minimal create/patch/delete/get + comment create/get surface needed for AC-3.4/3.6.
+- **Deleted-issue read behaviour.** A soft-deleted issue is hidden from list, dashboard, and detail `GET /issues/{iid}` (`404`); however `GET /issues/{iid}/comments` on an *unknown* issue id currently returns `200` with an empty envelope (preserving the Slice 2 stub assertion `test_stub_routes_return_empty_envelopes_for_members`). The record `404` for deleted-issue comment reads lands in Slice 4; the current behaviour is documented below as Limitation 1.
+- **AC-5.2/5.5 depth** — every mutation in this slice does emit a canonical event, but the complete activity matrix across all 16 actions (e.g. `MEMBER_ISSUES_UNASSIGNED`) needs AC-2.8 + Slice 4.
+- **AC-6.x beyond AC-3.6** — the dashboard computes the four aggregates from the AC-3.6/AC-6.1 shape; the full dashboard criteria (performance, criteria combinations) are Slice 6.
+- Static browser UI (AC-7.3) is not in this slice.
+
+## Technical trade-offs (accepted for POC scale)
+
+| # | Limitation | Why accepted | Follow-up |
+|---|---|---|---|
+| 1 | `GET /{wid}/issues/{iid}/comments` returns `200` + empty envelope when the issue id is unknown (not `404`). | Preserves the Slice 2 test `test_stub_routes_return_empty_envelopes_for_members` (`items == []` on an arbitrary id), which the constraint "never delete/skip existing tests" forbids weakening. | Slice 4 will tighten to `404` for deleted/unknown issues once the full issues domain lands (AC-5.1). |
+| 2 | `PATCH /{wid}/issues/{iid}` accepts every enum value for `status` (no transition matrix), and `type`/`priority`/`title`/`description`/`assignee_id`/`due_date` are the only mutable fields. | AC-4.8 (16 unrestricted transitions) and the full field/event-selection matrix belong to Slice 4; this slice only needs enough to prove archive `409` (AC-3.4) and status changes affecting the dashboard. | Add the 16-transition matrix + `ISSUE_ASSIGNED`/`ISSUE_UNASSIGNED`/`ISSUE_UPDATED` depth in Slice 4 (the event-selection helper `::_issue_patch_action` already emits them). |
+| 3 | Dashboard excludes issues only via `JOIN projects p WHERE p.archived = 0`; a deleted **project** would still be reachable if the contract ever allowed project deletion (it does not — projects have no DELETE endpoint in this slice). | No project deletion exists; archived is the only read-hiding state. | Revisit if a project DELETE is ever added. |
+| 4 | `overdue_issue_ids` are ordered by `id ASC` (deterministic but not chronological). | The AC only requires the set; order is unspecified. NFR-010 UTC date rule is applied via `today_utc()`. | If the contract gains an ordering rule, implement it. |
+| 5 | `GET /{wid}/projects` and `GET /{wid}/issues` are not paginated beyond the issues envelope; the projects list is flat `{items: [...]}` per the Slice 3 contract. | The contract specifies a flat project list; issues use the existing `build_pagination_envelope`. | Add pagination only if the contract changes. |
+| 6 | `COMMENT_BODY_MIN = 1` — a comment of a single whitespace character is rejected as empty after trim (`422`); a single non-whitespace character is valid. | Mirrors the `ISSUE_TITLE_MIN = 1` convention. | None — documented behaviour. |
+
+## Environmental note
+
+- All Slice 3 gate results were produced with the same pinned set as Slices 1–2 (`requirements.txt` unchanged). The live UAT-04 probe ran a real `uvicorn run:app` on port 8137 against an isolated `IT_DB_PATH=/tmp/uat04-issuetrack.db`.
+
+---
+
+# Appendix — KNOWN-LIMITATIONS.md — Slice 2 (Issue #3: workspaces & membership)
 
 Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #3 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
 

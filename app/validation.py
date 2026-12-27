@@ -10,6 +10,7 @@ Malformed JSON -> 400 VALIDATION_ERROR; semantic failures -> 422.
 
 from __future__ import annotations
 
+import datetime
 import re
 
 from . import config, errors
@@ -138,6 +139,186 @@ def parse_member_role_patch(body: dict) -> dict:
     field in the payload are ignored (SEC-013).
     """
     return {"role": validate_role(_require_str(body, "role"))}
+
+
+# --- Projects (Slice 3) ----------------------------------------------------
+
+ISSUE_TYPE_VALUES = ("BUG", "TASK")
+ISSUE_STATUS_VALUES = ("OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED")
+ISSUE_PRIORITY_VALUES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+
+_DUE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def validate_project_name(value: str) -> str:
+    """Project name is trimmed; 1–200 characters after trim."""
+    trimmed = value.strip()
+    if len(trimmed) < config.PROJECT_NAME_MIN or \
+            len(trimmed) > config.PROJECT_NAME_MAX:
+        raise _fail("name",
+                    f"must be {config.PROJECT_NAME_MIN}-"
+                    f"{config.PROJECT_NAME_MAX} chars")
+    return trimmed
+
+
+def _optional_text(value: object, field: str, max_len: int) -> str | None:
+    """Trimmed optional text; whitespace-only (or `null`) normalizes to None."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise _fail(field, "must be a string")
+    trimmed = value.strip()
+    if trimmed == "":
+        return None
+    if len(trimmed) > max_len:
+        raise _fail(field, f"must be at most {max_len} chars")
+    return trimmed
+
+
+def parse_project_create(body: dict) -> dict:
+    """POST /projects body: `{name, description?}`.
+
+    `workspace_id`/`id`/`archived` in the payload are ignored — the project is
+    always bound to the URL workspace and starts unarchived (AC-3.2, SEC-013).
+    """
+    parsed: dict = {"name": validate_project_name(_require_str(body, "name"))}
+    if "description" in body:
+        parsed["description"] = _optional_text(
+            body["description"], "description", config.PROJECT_DESCRIPTION_MAX)
+    else:
+        parsed["description"] = None
+    return parsed
+
+
+def parse_project_patch(body: dict) -> dict:
+    """PATCH /projects/{pid}: any subset of `{name?, description?, archived?}`.
+
+    `workspace_id` is never accepted (immutable, AC-3.2).
+    """
+    parsed: dict = {}
+    if "name" in body:
+        parsed["name"] = validate_project_name(
+            _require_str(body, "name"))
+    if "description" in body:
+        parsed["description"] = _optional_text(
+            body["description"], "description", config.PROJECT_DESCRIPTION_MAX)
+    if "archived" in body:
+        archived = body["archived"]
+        if not isinstance(archived, bool):
+            raise _fail("archived", "must be a boolean")
+        parsed["archived"] = archived
+    return parsed
+
+
+# --- Issues (minimal Slice 3 subset) ---------------------------------------
+
+
+def validate_issue_title(value: str) -> str:
+    """Issue title is trimmed; 1–200 characters after trim."""
+    trimmed = value.strip()
+    if len(trimmed) < config.ISSUE_TITLE_MIN or \
+            len(trimmed) > config.ISSUE_TITLE_MAX:
+        raise _fail("title",
+                    f"must be {config.ISSUE_TITLE_MIN}-"
+                    f"{config.ISSUE_TITLE_MAX} chars")
+    return trimmed
+
+
+def validate_enum(field: str, value: object, allowed: tuple[str, ...]) -> str:
+    if not isinstance(value, str) or value not in allowed:
+        raise _fail(field, "must be one of " + ", ".join(allowed))
+    return value
+
+
+def validate_due_date(value: object) -> str | None:
+    """Strict `YYYY-MM-DD` calendar date (UTC) or `null` (AC-4.6).
+
+    Leading/trailing whitespace and timestamp forms are rejected.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _DUE_DATE_RE.match(value):
+        raise _fail("due_date", "must be a YYYY-MM-DD date or null")
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        raise _fail("due_date", "must be a valid calendar date") from None
+    return value
+
+
+def validate_assignee_id(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise _fail("assignee_id", "must be a user id string or null")
+    return value.strip()
+
+
+def parse_issue_create(body: dict) -> dict:
+    """POST /issues: `{project_id, title, description?, type?, priority?,
+    assignee_id?, due_date?}` with contract defaults (AC-4.1).
+
+    `status` is not part of the create contract: new issues always start
+    `OPEN` (a client-supplied `status`/`workspace_id` is ignored).
+    """
+    if "project_id" not in body:
+        raise _fail("project_id", "is required")
+    raw_pid = body["project_id"]
+    if not isinstance(raw_pid, str) or not raw_pid.strip():
+        raise _fail("project_id", "must be a string")
+    parsed: dict = {
+        "project_id": raw_pid.strip(),
+        "title": validate_issue_title(_require_str(body, "title")),
+        "description": _optional_text(
+            body.get("description"), "description",
+            config.ISSUE_DESCRIPTION_MAX),
+        "type": validate_enum("type", body.get("type", "BUG"),
+                              ISSUE_TYPE_VALUES),
+        "priority": validate_enum("priority", body.get("priority", "MEDIUM"),
+                                  ISSUE_PRIORITY_VALUES),
+        "assignee_id": validate_assignee_id(body.get("assignee_id")),
+        "due_date": validate_due_date(body.get("due_date")),
+    }
+    return parsed
+
+
+def parse_issue_patch(body: dict) -> dict:
+    """PATCH /issues/{iid}: any subset of the mutable issue fields.
+
+    `workspace_id`, `project_id`, `id` and `deleted` are never accepted.
+    """
+    parsed: dict = {}
+    if "title" in body:
+        parsed["title"] = validate_issue_title(_require_str(body, "title"))
+    if "description" in body:
+        parsed["description"] = _optional_text(
+            body["description"], "description", config.ISSUE_DESCRIPTION_MAX)
+    if "type" in body:
+        parsed["type"] = validate_enum("type", body["type"],
+                                       ISSUE_TYPE_VALUES)
+    if "status" in body:
+        parsed["status"] = validate_enum("status", body["status"],
+                                         ISSUE_STATUS_VALUES)
+    if "priority" in body:
+        parsed["priority"] = validate_enum("priority", body["priority"],
+                                           ISSUE_PRIORITY_VALUES)
+    if "assignee_id" in body:
+        parsed["assignee_id"] = validate_assignee_id(body["assignee_id"])
+    if "due_date" in body:
+        parsed["due_date"] = validate_due_date(body["due_date"])
+    return parsed
+
+
+def parse_comment_create(body: dict) -> dict:
+    """POST /issues/{iid}/comments: `{body}` trimmed, 1–2000 chars."""
+    raw = _require_str(body, "body")
+    trimmed = raw.strip()
+    if len(trimmed) < config.COMMENT_BODY_MIN or \
+            len(trimmed) > config.COMMENT_BODY_MAX:
+        raise _fail("body",
+                    f"must be {config.COMMENT_BODY_MIN}-"
+                    f"{config.COMMENT_BODY_MAX} chars")
+    return {"body": trimmed}
 
 
 def build_pagination_envelope(items: list, page: int, page_size: int,

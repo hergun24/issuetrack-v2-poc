@@ -1,4 +1,77 @@
-# TRACEABILITY-MATRIX.md — Slice 2 (Issue #3: workspaces & membership)
+# TRACEABILITY-MATRIX.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+
+**Spec sources (never modified):** `01-AGENT-INPUT/02-REQUIREMENTS-AND-AC.md`,
+`01-AGENT-INPUT/03-SECURITY-AND-NFR.md`, `01-AGENT-INPUT/06-API-CONTRACT-REFERENCE.md`,
+`01-AGENT-INPUT/UAT-SCENARIOS.md`.
+
+Status legend: **DONE** = implemented and verified in this PR; **LATER** = belongs to a later slice (explicitly out of scope for Issue #5).
+
+## Acceptance Criteria — Slice 3 (Issue #5)
+
+| AC | Requirement (short) | Implementation | Automated proof (`tests/test_projects_slice3.py`) | Manual/UAT proof | Status |
+|---|---|---|---|---|---|
+| **AC-3.1** | `GET /{wid}/projects` and `GET /{wid}/projects/{pid}` return active **and** archived projects with the correct boolean `archived` flag | `app/routers/workspace_resources.py::list_projects` / `::get_project`, `app/store/projects.py::list_for_workspace` (no `archived` filter), `::to_public` (`bool(row["archived"])`) | `test_ac31_create_project_returns_contract_shape`, `test_ac31_list_and_detail_include_archived_projects`, `test_ac31_whitespace_description_normalizes_to_null` | UAT-04 live: after archive, `GET /projects` still lists `P1` with `archived: true`; `GET /projects/{pid}` → `200` `archived: true` | **DONE** |
+| **AC-3.2** | Any member may create a project; `workspace_id` is bound to the URL workspace (spoofed body value ignored); created with `archived: false`; `PROJECT_CREATED` recorded | `app/routers/workspace_resources.py::create_project` (path `wid` only), `app/validation.py::parse_project_create` (ignores `workspace_id`/`id`/`archived`), `app/store/projects.py::create_project` (`archived=0`), `activity.record(PROJECT_CREATED)` in same tx | `test_ac32_member_creates_project_bound_to_url_workspace`, `test_ac32_spoofed_workspace_id_in_create_body_is_ignored`, `test_ac32_spoofed_workspace_id_in_patch_is_ignored`, `test_ac32_create_emits_project_created_activity`, `test_ac32_project_name_validation` | UAT-04 live: MEMBER Bob `POST /projects {"name":"P1","workspace_id":"<other ws>"}` → `201` with `workspace_id == Alpha`; `archived: false`; activity `PROJECT_CREATED project <pid>` | **DONE** |
+| **AC-3.3** | Only `ADMIN` may `PATCH` project `name`/`description`/`archived`; `MEMBER` → `403 FORBIDDEN`; events `PROJECT_UPDATED`, `PROJECT_ARCHIVED` | `app/routers/workspace_resources.py::patch_project` (`require_workspace_admin` + `workspaces.require_admin` in-tx), `app/validation.py::parse_project_patch`, `app/store/projects.py::update_project` (fixed-column `UPDATE`; `workspace_id` never set), event selection in route | `test_ac33_member_cannot_patch_project_name_or_description`, `test_ac33_member_cannot_archive_project`, `test_ac33_admin_patch_emits_project_updated_and_archived`, `test_ac33_patch_non_existent_project_is_404`, `test_ac33_patch_archived_must_be_boolean`, `test_ac33_cross_workspace_project_patch_is_404` | UAT-04 live: Bob `PATCH {"name":"Hijack"}` → `403 FORBIDDEN`; Bob `PATCH {"archived":true}` → `403 FORBIDDEN`; Alice `PATCH` metadata → `200` + `PROJECT_UPDATED`; Alice archive → `200` + `PROJECT_ARCHIVED` | **DONE** |
+| **AC-3.4** | Archived project: all reads still `200`; every issue/comment **write** → `409 CONFLICT` (create issue, patch issue, delete issue, create comment) | `app/routers/workspace_resources.py::_require_project_writable` / `::_require_issue_writable` (checked before any mutation, inside the write tx), `GET` routes never call them | `test_ac34_archived_project_reads_return_200`, `test_ac34_all_issue_and_comment_writes_conflict_when_archived`, `test_ac34_conflict_write_leaves_no_activity_event`, `test_ac34_issue_in_active_project_still_writable` | UAT-04 live: reads (projects list/detail, issues list/detail, comments) all `200`; `POST /issues`, `PATCH /issues/{iid}`, `DELETE /issues/{iid}`, `POST /comments` all `409 {"code":"CONFLICT","message":"Project is archived; all writes are rejected"}` | **DONE** |
+| **AC-3.5** | Only `ADMIN` may unarchive (`archived: false`); `MEMBER` → `403 FORBIDDEN`; `PROJECT_UNARCHIVED` recorded; writes resume | `app/routers/workspace_resources.py::patch_project` (admin gate) + `PROJECT_UNARCHIVED` event on `archived: true → false` | `test_ac35_member_unarchive_is_403_and_admin_unarchive_restores_writes`, `test_ac35_archive_unarchive_is_idempotent_without_duplicate_events` | UAT-04 live: Bob unarchive → `403`; Alice unarchive → `200 archived:false`; next `PATCH /issues/{iid}` → `200`; activity includes `PROJECT_UNARCHIVED` | **DONE** |
+| **AC-3.6** | Issues in archived projects are excluded from `status_totals`, `priority_totals`, `overdue_count`, `overdue_issue_ids` on `GET /{wid}/dashboard` | `app/store/issues.py::dashboard_aggregates` (`JOIN projects p … p.archived = 0`), `app/routers/workspace_resources.py::get_dashboard` | `test_ac36_archived_project_issues_excluded_from_dashboard`, `test_ac36_dashboard_shape_and_empty_workspace`, `test_ac36_overdue_rule_excludes_future_today_and_resolved` | UAT-04 live: overdue issue in archived project → dashboard `overdue_count: 0`, `status_totals.OPEN: 0`; after unarchive → `overdue_count: 1`, `overdue_issue_ids: [iid]` | **DONE** |
+
+## Supporting routes delivered for AC-3.4 / AC-3.6
+
+| Route | Behaviour in this slice | Implementation | Proof | Status |
+|---|---|---|---|---|
+| `GET /{wid}/projects` | `200 {"items":[Project…]}` incl. archived (member) | `app/routers/workspace_resources.py::list_projects` | `test_ac31_list_and_detail_include_archived_projects` | **DONE** |
+| `POST /{wid}/projects` | `201 Project` (member), `PROJECT_CREATED` | `::create_project` | `test_ac32_*` | **DONE** |
+| `GET /{wid}/projects/{pid}` | `200 Project` (member), `404` cross-workspace | `::get_project` | `test_ac31_*`, `test_ac32_spoofed_workspace_id_in_patch_is_ignored` | **DONE** |
+| `PATCH /{wid}/projects/{pid}` | ADMIN only (`403` MEMBER); `PROJECT_UPDATED` / `PROJECT_ARCHIVED` / `PROJECT_UNARCHIVED` | `::patch_project` | `test_ac33_*`, `test_ac35_*` | **DONE** |
+| `GET /{wid}/issues` | `200` paginated non-deleted issues of the workspace (member; includes issues of archived projects) | `::list_issues`, `app/store/issues.py::list_for_workspace` | `test_ac34_archived_project_reads_return_200` | **DONE (minimal — filters are Slice 4)** |
+| `POST /{wid}/issues` | `201 Issue` with contract defaults (`BUG`/`OPEN`/`MEDIUM`), `409` archived project, `422` cross-workspace/unknown `project_id` or non-member assignee, `ISSUE_CREATED` | `::create_issue`, `validation.parse_issue_create` | `test_issue_defaults_and_comment_roundtrip`, `test_issue_create_rejects_invalid_assignee_and_project`, `test_ac34_*` | **DONE (minimal — AC-4.1 defaults only)** |
+| `GET /{wid}/issues/{iid}` | `200 Issue`; `404` if absent or soft-deleted | `::get_issue` | `test_issue_delete_is_admin_only_and_deleted_issue_is_404` | **DONE** |
+| `PATCH /{wid}/issues/{iid}` | `200 Issue`; `409` archived project; event `ISSUE_STATUS_CHANGED` / `ISSUE_ASSIGNED` / `ISSUE_UNASSIGNED` / `ISSUE_UPDATED` | `::patch_issue`, `::_issue_patch_action` | `test_ac35_*`, `test_ac36_overdue_*`, `test_activity_covers_all_project_lifecycle_actions_and_vocabulary` | **DONE (minimal — transition matrix/filters are Slice 4)** |
+| `DELETE /{wid}/issues/{iid}` | ADMIN only → `204` soft delete (`deleted=1`), `ISSUE_DELETED`; `409` archived project; `403` MEMBER | `::delete_issue`, `app/store/issues.py::soft_delete` | `test_issue_delete_is_admin_only_and_deleted_issue_is_404`, `test_ac34_all_issue_and_comment_writes_conflict_when_archived` | **DONE** |
+| `POST /{wid}/issues/{iid}/comments` | `201 Comment {id, issue_id, author_id, body, created_at}`; `409` archived project; `404` deleted/absent issue; `COMMENT_ADDED` | `::create_comment`, `app/store/issues.py::create_comment` | `test_issue_defaults_and_comment_roundtrip`, `test_ac34_*` | **DONE (minimal — immutable-comment depth is Slice 4/5)** |
+| `GET /{wid}/issues/{iid}/comments` | `200` paginated comments of the issue (member); `200` empty envelope for an unknown issue id (preserves Slice 2 stub assertion) | `::list_issue_comments`, `app/store/issues.py::list_comments` | `test_issue_defaults_and_comment_roundtrip` | **DONE (minimal — deleted-issue `404` lands in Slice 4)** |
+| `GET /{wid}/dashboard` | `200 {status_totals, priority_totals, overdue_count, overdue_issue_ids}` computed over non-deleted issues in **non-archived** projects; overdue = `due_date < today UTC` and status ∉ {RESOLVED, CLOSED} | `::get_dashboard`, `app/store/issues.py::dashboard_aggregates` | `test_ac36_*` | **DONE (per AC-3.6; full AC-6.x criteria are Slice 6)** |
+
+## Security & NFR — Slice-3 scope
+
+| ID | Requirement | Implementation / evidence | Proof | Status |
+|---|---|---|---|---|
+| SEC-011 | Membership verified on every read/write; zero cross-workspace rows in list/dashboard/activity | per-request `require_workspace_member`; `WHERE workspace_id = ?` in every Slice 3 query (incl. `JOIN projects p ON p.workspace_id = i.workspace_id`) | `test_cross_workspace_isolation_and_outsider_404` | **DONE** |
+| SEC-012 | Client-supplied IDs verified against workspace hierarchy (`404` on tampering) | workspace-scoped `projects.find_project` / `issues.find_issue` | `test_ac33_cross_workspace_project_patch_is_404`, `test_cross_workspace_isolation_and_outsider_404` | **DONE** |
+| SEC-013 | Cross-workspace references rejected (`422`); mass assignment of `workspace_id`/`archived`/`status` prevented | `_require_project_writable` → `422` for a `project_id` not in `{wid}`; `_validate_assignee` → `422` for a non-member assignee; parsers whitelist fields | `test_ac32_spoofed_workspace_id_in_create_body_is_ignored`, `test_ac32_spoofed_workspace_id_in_patch_is_ignored`, `test_issue_create_rejects_invalid_assignee_and_project` | **DONE** |
+| SEC-014 | Server-side role enforcement: `MEMBER` cannot edit/archive/unarchive projects or delete issues (`403`) | `deps.require_workspace_admin` + `workspaces.require_admin` inside the write tx | `test_ac33_member_cannot_patch_project_name_or_description`, `test_ac33_member_cannot_archive_project`, `test_ac35_member_unarchive_is_403_and_admin_unarchive_restores_writes`, `test_issue_delete_is_admin_only_and_deleted_issue_is_404` | **DONE** |
+| SEC-022 | Parameterized SQL only; bandit clean | `?` bindings throughout `app/store/projects.py` / `app/store/issues.py`; literal column lists (no f-string SQL) | `SECURITY-AUDIT-REPORT.md` §1 (bandit 0 issues) | **DONE** |
+| SEC-030/031/032 | Canonical activity vocabulary; immutable feed; state + event atomic | `activity.record(conn, …)` inside `write_transaction` in every mutating route; no new mutating `/activity` route | `test_activity_covers_all_project_lifecycle_actions_and_vocabulary`, `test_ac34_conflict_write_leaves_no_activity_event` | **DONE** |
+| AC-7.2 | `403 FORBIDDEN` / `409 CONFLICT` / `422 VALIDATION_ERROR` envelopes | `app/errors.py::forbidden_error`, `::conflict_error`, `::validation_error` | assertions on `response.json()["error"]["code"]` in `test_ac33/34/35` | **DONE** |
+| NFR-007 | 100% suite pass | `tests/` | 127/127 in 89.81 s (46 + 52 + 29) | **DONE** |
+| NFR-010 | UTC date semantics for overdue | `app/store/issues.py::today_utc()`; `due_date < today` (strict, date-only) | `test_ac36_overdue_rule_excludes_future_today_and_resolved` | **DONE** |
+
+## Out-of-scope ACs (later slices)
+
+| AC group | Slice | Status |
+|---|---|---|
+| AC-2.8 (member removal auto-unassign + `MEMBER_ISSUES_UNASSIGNED`) | Slice 4 (issues) | **LATER (still deferred per Issue #5)** |
+| AC-4.1..4.10 (issue filters, 16-transition matrix, deletion-rule depth, per-field event selection breadth) | Slice 4 | **LATER** (only the AC-4.1 defaults + event selection needed by AC-3.4/3.6 are live) |
+| AC-5.1..5.5 (full comments immutability & activity depth) | Slice 4/5 | **LATER** (only `COMMENT_ADDED` + comment create/list for AC-3.4 are live) |
+| AC-6.1..6.4 (activity completeness, dashboard criteria beyond AC-3.6) | Slice 6 | **LATER** (dashboard aggregates here serve AC-3.6) |
+| AC-7.3 (responsive/keyboard UI) | Slice 7 | **LATER** |
+| NFR-001/002/004 | Slice 6–7 | **LATER** |
+
+## UAT scenario → status
+
+| Scenario | Scope | Status |
+|---|---|---|
+| UAT-01 (auth/profile) | Slice 1 | **PASS** — Slice 1 appendix |
+| UAT-02 (workspaces, isolation, directory) | Slice 2 | **PASS** — Slice 2 appendix |
+| UAT-03 (role changes, revocation, last-admin) | Slice 2 (sans AC-2.8) | **PASS** — Slice 2 appendix |
+| UAT-04 (projects lifecycle, archive read-only, dashboard exclusion) | **Slice 3 (this PR)** | **PASS** — live `uvicorn run:app`, 24/24 checks (`evidence/uat-04-results.json`) |
+| UAT-05..UAT-08 (issues, comments, activity, dashboard, UI) | Slices 4–7 | **LATER** |
+
+---
+
+# Appendix — TRACEABILITY-MATRIX.md — Slice 2 (Issue #3: workspaces & membership)
 
 **Spec sources (never modified):** `01-AGENT-INPUT/02-REQUIREMENTS-AND-AC.md`,
 `01-AGENT-INPUT/03-SECURITY-AND-NFR.md`, `01-AGENT-INPUT/06-API-CONTRACT-REFERENCE.md`,
