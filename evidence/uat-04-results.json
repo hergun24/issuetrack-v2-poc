@@ -1,0 +1,206 @@
+{
+  "uat": "UAT-04",
+  "total": 24,
+  "passed": 24,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "server boot /api/health",
+      "pass": true,
+      "detail": {
+        "status": "ok"
+      }
+    },
+    {
+      "check": "1a Bob POST /projects -> 201",
+      "pass": true,
+      "detail": 201
+    },
+    {
+      "check": "1b workspace_id immutable (spoof ignored)",
+      "pass": true,
+      "detail": "193e419242f34278b057c7ca6c6dfc4b"
+    },
+    {
+      "check": "1c archived false on create",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "check": "1d Bob POST /issues -> 201",
+      "pass": true,
+      "detail": 201
+    },
+    {
+      "check": "2a Bob PATCH project -> 403",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "FORBIDDEN",
+          "message": "Insufficient workspace role"
+        }
+      }
+    },
+    {
+      "check": "2b Bob archive project -> 403",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "FORBIDDEN",
+          "message": "Insufficient workspace role"
+        }
+      }
+    },
+    {
+      "check": "3a Alice PATCH metadata -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3b Alice archive -> 200 archived true",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3b GET projects still lists archived P1",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3c GET project detail -> 200 archived true",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3d GET issues -> 200 lists issue",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3e GET issue detail -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3f GET comments -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3g dashboard excludes archived project (overdue_count=0)",
+      "pass": true,
+      "detail": {
+        "status_totals": {
+          "OPEN": 0,
+          "IN_PROGRESS": 0,
+          "RESOLVED": 0,
+          "CLOSED": 0
+        },
+        "priority_totals": {
+          "LOW": 0,
+          "MEDIUM": 0,
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "overdue_count": 0,
+        "overdue_issue_ids": []
+      }
+    },
+    {
+      "check": "3h issue create in archived project -> 409",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Project is archived; all writes are rejected"
+        }
+      }
+    },
+    {
+      "check": "3i issue patch in archived project -> 409",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Project is archived; all writes are rejected"
+        }
+      }
+    },
+    {
+      "check": "3j issue delete in archived project -> 409",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Project is archived; all writes are rejected"
+        }
+      }
+    },
+    {
+      "check": "3k comment create in archived project -> 409",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Project is archived; all writes are rejected"
+        }
+      }
+    },
+    {
+      "check": "4a Bob unarchive -> 403",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "FORBIDDEN",
+          "message": "Insufficient workspace role"
+        }
+      }
+    },
+    {
+      "check": "4b Alice unarchive -> 200 archived false",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "4c issue patch after unarchive -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "4d dashboard includes project again (overdue_count=1)",
+      "pass": true,
+      "detail": {
+        "status_totals": {
+          "OPEN": 1,
+          "IN_PROGRESS": 0,
+          "RESOLVED": 0,
+          "CLOSED": 0
+        },
+        "priority_totals": {
+          "LOW": 0,
+          "MEDIUM": 0,
+          "HIGH": 1,
+          "CRITICAL": 0
+        },
+        "overdue_count": 1,
+        "overdue_issue_ids": [
+          "7ce17605d166439599e1088d8aad23a0"
+        ]
+      }
+    },
+    {
+      "check": "5a canonical project lifecycle activity events recorded",
+      "pass": true,
+      "detail": [
+        "ISSUE_CREATED",
+        "ISSUE_UPDATED",
+        "MEMBER_ADDED",
+        "PROJECT_ARCHIVED",
+        "PROJECT_CREATED",
+        "PROJECT_UNARCHIVED",
+        "PROJECT_UPDATED",
+        "WORKSPACE_CREATED"
+      ]
+    }
+  ]
+}

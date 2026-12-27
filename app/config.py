@@ -46,6 +46,18 @@ DISPLAY_NAME_MAX = 100
 WORKSPACE_NAME_MIN = 1
 WORKSPACE_NAME_MAX = 100
 
+# --- Project limits (06-API-CONTRACT-REFERENCE.md) -------------------------
+PROJECT_NAME_MIN = 1
+PROJECT_NAME_MAX = 200
+PROJECT_DESCRIPTION_MAX = 2000
+
+# --- Issue / comment limits (06-API-CONTRACT-REFERENCE.md) -----------------
+ISSUE_TITLE_MIN = 1  # baseline 1-200 per contract
+ISSUE_TITLE_MAX = 200
+ISSUE_DESCRIPTION_MAX = 5000
+COMMENT_BODY_MIN = 1
+COMMENT_BODY_MAX = 2000
+
 # --- Pagination defaults and bounds ---------------------------------------
 PAGE_DEFAULT = 1
 PAGE_SIZE_DEFAULT = 20

@@ -1,4 +1,71 @@
-# RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 2 (workspaces & membership)
+# RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 3 (projects lifecycle, archive rules, dashboard)
+
+Fresh-machine setup, gates, live boot, and UAT-04 walkthrough. Requires Python 3.11+ (tested on 3.12.16) and network access to PyPI only for `pip install` (runtime is fully offline, NFR-008).
+
+## 1. Clone and branch
+
+```bash
+git clone https://github.com/hergun24/issuetrack-v2-poc.git
+cd issuetrack-v2-poc
+git checkout feature/slice-3-projects-lifecycle   # PR branch (or main after merge)
+```
+
+## 2. Install pinned dependencies (SEC-026)
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt     # pin set unchanged from Slices 1–2
+```
+
+## 3. Environment (SEC-005)
+
+Same env vars as prior slices (all optional): `IT_DB_PATH` (default `data/issuetrack.db`), `IT_SCRYPT_N/R/P`, `IT_LOGIN_RATE_LIMIT_MAX/WINDOW_S`, `IT_MAX_BODY_BYTES`, `IT_CORS_ORIGINS`, `IT_HOST`, `IT_PORT`. The boot migration upgrades an existing Slice 1/2 DB file in place (schema v1/v2 → v3, idempotent, non-destructive).
+
+## 4. Static gates
+
+```bash
+flake8 . --count --select=E9,F63,F7,F82        # expect: 0
+bandit -r app/ -ll                              # expect: No issues identified. (2023 LOC, 0 #nosec)
+```
+
+## 5. Test suite (NFR-007)
+
+```bash
+python -B -m pytest -v                          # expect: 127 passed, 0 skipped/xfail
+python -B -m pytest tests/test_projects_slice3.py -v  # slice-3 only: 29 passed
+```
+
+Time: ~90 s for the full suite; ~26 s for `test_projects_slice3.py`.
+
+## 6. Live boot
+
+```bash
+IT_DB_PATH=./data/issuetrack.db python -B -m uvicorn run:app --host 0.0.0.0 --port 8000
+curl http://127.0.0.1:8000/api/health          # expect: {"status":"ok"}
+```
+
+## 7. UAT-04 walkthrough (projects lifecycle, archive read-only, dashboard exclusion)
+
+Run the bundled probe against a clean DB (it spawns and tears down its own uvicorn on port 8137):
+
+```bash
+python -B scripts/uat04_probe.py
+# expect: UAT-04: 24/24 checks passed -> evidence/uat-04-results.json
+```
+
+Manual equivalent against any running server:
+
+1. Register `alice@example.com` (creates workspace **Alpha** as ADMIN) and `bob@example.com`; add Bob to Alpha as `MEMBER`.
+2. Bob `POST /api/workspaces/{alpha}/projects {"name":"P1","workspace_id":"<other-ws>"}` → `201` with `workspace_id == Alpha` (spoofed value ignored), `archived: false`; activity `PROJECT_CREATED`.
+3. Bob `POST /api/workspaces/{alpha}/issues {"project_id":"P1","due_date":"<yesterday>","priority":"HIGH"}` → `201` (overdue issue).
+4. Bob `PATCH /api/workspaces/{alpha}/projects/{P1} {"name":"Hijack"}` → `403 FORBIDDEN`; `{"archived":true}` → `403 FORBIDDEN`.
+5. Alice `PATCH {P1} {"archived":true}` → `200 archived:true` + `PROJECT_ARCHIVED`. Then as Bob: `GET /projects` lists P1 (archived), `GET /projects/{P1}`, `GET /issues`, `GET /issues/{iid}`, `GET /issues/{iid}/comments` all `200`; `POST /issues`, `PATCH /issues/{iid}`, `DELETE /issues/{iid}`, `POST /issues/{iid}/comments` all `409 CONFLICT`. Dashboard `overdue_count` is `0`.
+6. Bob `PATCH {P1} {"archived":false}` → `403`; Alice does it → `200 archived:false` + `PROJECT_UNARCHIVED`; Bob `PATCH /issues/{iid}` → `200`; dashboard `overdue_count` is `1` again.
+
+---
+
+# Appendix — RUNBOOK-CLEAN-START.md — Slice 2 (workspaces & membership)
 
 Fresh-machine setup, gates, live boot, and UAT-02/UAT-03 walkthrough. Requires Python 3.11+ (tested on 3.12.11) and network access to PyPI only for `pip install` (runtime is fully offline, NFR-008).
 
