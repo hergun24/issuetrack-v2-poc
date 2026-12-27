@@ -996,10 +996,12 @@ def test_stub_routes_return_empty_envelopes_for_members(
     assert issues.json() == {"items": [], "page": 1, "page_size": 20,
                              "total_items": 0, "total_pages": 0}
 
+    # Slice 4 (Issue #7) tightened the Slice 3 empty-envelope stub: comments
+    # of an unknown/deleted issue are `404 NOT_FOUND` (AC-4.10, AC-5.1).
     comments = client.get(
         f"/api/workspaces/{fx.alpha_id}/issues/any/comments", headers=fx.bob)
-    assert comments.status_code == 200
-    assert comments.json()["items"] == []
+    assert comments.status_code == 404
+    assert comments.json()["error"]["code"] == "NOT_FOUND"
 
     dashboard = client.get(f"/api/workspaces/{fx.alpha_id}/dashboard",
                            headers=fx.bob)

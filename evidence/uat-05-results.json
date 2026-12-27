@@ -1,0 +1,269 @@
+{
+  "uat": "UAT-05",
+  "total": 31,
+  "passed": 31,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "server boot /api/health",
+      "pass": true,
+      "detail": {
+        "status": "ok"
+      }
+    },
+    {
+      "check": "1a Bob POST /issues -> 201",
+      "pass": true,
+      "detail": 201
+    },
+    {
+      "check": "1b defaults BUG/OPEN/MEDIUM/null/null",
+      "pass": true,
+      "detail": {
+        "type": "BUG",
+        "status": "OPEN",
+        "priority": "MEDIUM",
+        "assignee_id": null,
+        "due_date": null
+      }
+    },
+    {
+      "check": "2a PATCH description/priority -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2b due_date past -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2b due_date today -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2b due_date future -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2b due_date null -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2c malformed due_date -> 422",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Request validation failed",
+          "details": [
+            {
+              "field": "due_date",
+              "reason": "must be a valid calendar date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "2d outside-workspace assignee -> 422",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Request validation failed",
+          "details": [
+            {
+              "field": "assignee_id",
+              "reason": "is not a member of this workspace"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "2e assign Bob -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2f clear assignee -> 200 null",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "3a all 16 status transitions -> 200",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "4a filter status=OPEN",
+      "pass": true,
+      "detail": [
+        "32d7b0c1b69d455fb0ef47dc2b8266fa"
+      ]
+    },
+    {
+      "check": "4b filter priority=LOW",
+      "pass": true,
+      "detail": [
+        "cf6c9ceb5b7f4597bfebd52ad232870f"
+      ]
+    },
+    {
+      "check": "4c filter assignee_id",
+      "pass": true,
+      "detail": [
+        "32d7b0c1b69d455fb0ef47dc2b8266fa"
+      ]
+    },
+    {
+      "check": "4d filter overdue=true",
+      "pass": true,
+      "detail": [
+        "32d7b0c1b69d455fb0ef47dc2b8266fa"
+      ]
+    },
+    {
+      "check": "4e pagination envelope",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "id": "32d7b0c1b69d455fb0ef47dc2b8266fa",
+            "workspace_id": "c522f16957654ca7b9fe8e4e3ef05815",
+            "project_id": "3ff0fab3a7c0450285e3c0b4cf03fac4",
+            "title": "Fix login timeout",
+            "description": "Repro steps",
+            "type": "BUG",
+            "status": "OPEN",
+            "priority": "HIGH",
+            "assignee_id": "7b43b538c35a4224ae7e73e45245b346",
+            "due_date": "2026-12-26",
+            "created_at": "2026-12-27T14:55:41Z",
+            "updated_at": "2026-12-27T14:56:21Z"
+          }
+        ],
+        "page": 1,
+        "page_size": 1,
+        "total_items": 2,
+        "total_pages": 2
+      }
+    },
+    {
+      "check": "5a Bob DELETE issue -> 403",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "FORBIDDEN",
+          "message": "Insufficient workspace role"
+        }
+      }
+    },
+    {
+      "check": "5b Alice DELETE issue -> 204",
+      "pass": true,
+      "detail": 204
+    },
+    {
+      "check": "5c deleted issue detail -> 404",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "5d deleted issue absent from list",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "5e deleted issue absent from dashboard",
+      "pass": true,
+      "detail": {
+        "status_totals": {
+          "OPEN": 0,
+          "IN_PROGRESS": 1,
+          "RESOLVED": 0,
+          "CLOSED": 0
+        },
+        "priority_totals": {
+          "LOW": 1,
+          "MEDIUM": 0,
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "overdue_count": 0,
+        "overdue_issue_ids": []
+      }
+    },
+    {
+      "check": "5f comment on deleted issue -> 404",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found"
+        }
+      }
+    },
+    {
+      "check": "5g ISSUE_DELETED preserved in activity",
+      "pass": true,
+      "detail": [
+        "ISSUE_ASSIGNED",
+        "ISSUE_CREATED",
+        "ISSUE_DELETED",
+        "ISSUE_STATUS_CHANGED",
+        "ISSUE_UNASSIGNED",
+        "ISSUE_UPDATED",
+        "MEMBER_ADDED",
+        "PROJECT_CREATED",
+        "WORKSPACE_CREATED"
+      ]
+    },
+    {
+      "check": "5h ISSUE_ASSIGNED/UNASSIGNED/STATUS_CHANGED/UPDATED present",
+      "pass": true,
+      "detail": [
+        "ISSUE_ASSIGNED",
+        "ISSUE_CREATED",
+        "ISSUE_DELETED",
+        "ISSUE_STATUS_CHANGED",
+        "ISSUE_UNASSIGNED",
+        "ISSUE_UPDATED",
+        "MEMBER_ADDED",
+        "PROJECT_CREATED",
+        "WORKSPACE_CREATED"
+      ]
+    },
+    {
+      "check": "6a Alice DELETE member -> 204",
+      "pass": true,
+      "detail": 204
+    },
+    {
+      "check": "6b Alpha issue unassigned",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "6c Beta issue assignment untouched",
+      "pass": true,
+      "detail": "7b43b538c35a4224ae7e73e45245b346"
+    },
+    {
+      "check": "6d MEMBER_REMOVED + MEMBER_ISSUES_UNASSIGNED recorded",
+      "pass": true,
+      "detail": [
+        "070e7020f3e3430c9aeb3e7d44ff08c3"
+      ]
+    },
+    {
+      "check": "6e removed member next request -> 404",
+      "pass": true,
+      "detail": 404
+    }
+  ]
+}

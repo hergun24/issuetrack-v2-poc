@@ -1,4 +1,241 @@
-# TEST-EXECUTION-REPORT.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+# TEST-EXECUTION-REPORT.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+
+**Date:** 2026-12-27 · **Python:** 3.12.16 · **OS:** Linux (container)
+**Branch:** `feature/slice-4-issues-domain` (off `main` @ `09db5db`)
+**Installed stack:** fastapi 0.168.5 · starlette 1.11.2 · uvicorn 0.58.0 · pydantic 2.14.4 · httpx 0.28.1 · httpx2 2.18.2 · pytest 9.2.0 · flake8 7.5.0 · bandit 1.9.4
+
+## Gate commands and results
+
+| # | Command (verbatim) | Expected | Observed | Status |
+|---|---|---|---|---|
+| 1 | `flake8 . --count --select=E9,F63,F7,F82` | `0` (exit 0) | `0`, exit code 0 | PASS |
+| 2 | `python -B -m pytest -v` | 100% pass, 0 skipped/xfail | `159 passed in 139.61s` — 46 Slice-1 + 52 Slice-2 + 29 Slice-3 + 32 Slice-4, 0 failed, 0 skipped, 0 xfail | PASS |
+| 3 | `bandit -r app/ -ll` | no unverified Medium/High | `No issues identified.` — Low/Medium/High = 0/0/0; 0 `#nosec`; 2173 LOC | PASS |
+| 4 | `python -B scripts/uat05_probe.py` (spawns real `uvicorn run:app` on port 8138, isolated `IT_DB_PATH`) | UAT-05 all checks pass | `UAT-05: 31/31 checks passed` → `evidence/uat-05-results.json` | PASS |
+| 5 | `python -B scripts/uat06_probe.py` (port 8139) | UAT-06 all checks pass | `UAT-06: 35/35 checks passed` → `evidence/uat-06-results.json` | PASS |
+| 6 | `python -B scripts/uat07_probe.py` (port 8140) | UAT-07 all checks pass | `UAT-07: 13/13 checks passed` → `evidence/uat-07-results.json` | PASS |
+| 7 | Regression: Slice 1 + Slice 2 + Slice 3 suites | all 127 still pass | 127/127 pass inside the 159-test run (one Slice-2 stub assertion reconciled, see §6) | PASS |
+
+No `pytest.mark.skip` / `pytest.mark.xfail` / `pytest.skip` / `pytest.xfail` exists in `tests/` (grep returned 0 matches).
+
+## 1. flake8 evidence
+
+```
+$ flake8 . --count --select=E9,F63,F7,F82
+0
+exit code: 0
+```
+
+## 2. pytest evidence
+
+```
+$ python -B -m pytest -v
+...
+tests/test_workspaces.py::test_two_app_instances_share_workspace_state PASSED [100%]
+
+======================= 159 passed in 139.61s (0:02:19) ========================
+# PASSED lines: 159 · Slice 1: 46 · Slice 2: 52 · Slice 3: 29 · Slice 4: 32
+# SKIPPED/XFAIL mentions: 0
+```
+
+Per-file PASSED counts: `test_auth_login` 4 · `test_auth_logout` 3 · `test_auth_register` 5 · `test_boot_uvicorn` 2 · `test_health` 3 · `test_issues_slice4` 32 · `test_profile` 7 · `test_projects_slice3` 29 · `test_restart_persistence` 2 · `test_security` 6 · `test_validation_envelope` 14 · `test_workspaces` 52.
+
+Slice-4 file detail (`python -B -m pytest tests/test_issues_slice4.py -v` → `32 passed in 50.32s`):
+
+```
+tests/test_issues_slice4.py::test_ac28_member_removal_unassigns_workspace_issues_and_audits PASSED
+tests/test_issues_slice4.py::test_ac28_member_removal_skips_deleted_issues_and_other_assignees PASSED
+tests/test_issues_slice4.py::test_ac28_member_removal_without_assigned_issues_emits_only_removed PASSED
+tests/test_issues_slice4.py::test_ac41_create_issue_defaults_and_created_event PASSED
+tests/test_issues_slice4.py::test_ac41_create_ignores_client_supplied_status_and_workspace PASSED
+tests/test_issues_slice4.py::test_ac42_list_excludes_deleted_and_other_workspace_issues PASSED
+tests/test_issues_slice4.py::test_ac43_patch_persists_fields_and_advances_updated_at PASSED
+tests/test_issues_slice4.py::test_ac43_patch_ignores_immutable_fields PASSED
+tests/test_issues_slice4.py::test_ac44_assignee_membership_validation_and_clearing PASSED
+tests/test_issues_slice4.py::test_ac45_delete_issue_admin_only_and_audited PASSED
+tests/test_issues_slice4.py::test_ac46_due_date_matrix_and_malformed_rejection PASSED
+tests/test_issues_slice4.py::test_ac46_null_due_date_never_overdue PASSED
+tests/test_issues_slice4.py::test_ac47_filters_status_priority_assignee_and_overdue PASSED
+tests/test_issues_slice4.py::test_ac47_filter_validation_errors PASSED
+tests/test_issues_slice4.py::test_ac47_pagination_envelope_no_overlap PASSED
+tests/test_issues_slice4.py::test_ac48_all_sixteen_status_transitions_succeed PASSED
+tests/test_issues_slice4.py::test_ac48_invalid_status_is_422 PASSED
+tests/test_issues_slice4.py::test_ac49_patch_event_selection_matrix PASSED
+tests/test_issues_slice4.py::test_ac410_deleted_issue_is_absent_everywhere_but_activity PASSED
+tests/test_issues_slice4.py::test_ac51_comment_create_list_pagination_and_shape PASSED
+tests/test_issues_slice4.py::test_ac51_comments_are_immutable_over_http PASSED
+tests/test_issues_slice4.py::test_ac55_comment_archived_409_and_deleted_404 PASSED
+tests/test_issues_slice4.py::test_ac52_activity_feed_newest_first_and_all_sixteen_actions PASSED
+tests/test_issues_slice4.py::test_ac53_outsider_gets_404_on_activity PASSED
+tests/test_issues_slice4.py::test_ac54_activity_has_no_mutation_verbs PASSED
+tests/test_issues_slice4.py::test_ac54_activity_feed_pagination_metadata PASSED
+tests/test_issues_slice4.py::test_ac61_dashboard_totals_exclude_deleted_and_archived PASSED
+tests/test_issues_slice4.py::test_ac62_utc_overdue_boundary_rule PASSED
+tests/test_issues_slice4.py::test_ac63_dashboard_workspace_isolation PASSED
+tests/test_issues_slice4.py::test_ac64_dashboard_overdue_ids_match_overdue_filter PASSED
+tests/test_issues_slice4.py::test_slice4_cross_workspace_isolation PASSED
+tests/test_issues_slice4.py::test_slice4_issue_schema_check_rejects_invalid_enums PASSED
+```
+
+## 3. bandit evidence
+
+```
+$ bandit -r app/ -ll
+Run metrics:
+        Total issues (by severity):
+                Undefined: 0
+                Low: 0
+                Medium: 0
+                High: 0
+        Total issues (by confidence):
+                Undefined: 0
+                Low: 0
+                Medium: 0
+                High: 0
+Files skipped (0):
+exit code: 0
+```
+
+`app/` total lines: 2724; bandit-scanned LOC: 2173; `#nosec` occurrences: 0.
+
+The Slice 4 filter SQL is built from module-level static constants (`_FILTER_WHERE`, `_LIST_SQL`, `_COUNT_SQL`) with `?` bindings only — no f-string or concatenated SQL — so no `B608` finding is raised.
+
+## 4. Live boot + UAT-05 transcript (`python -B scripts/uat05_probe.py`, real `uvicorn run:app`)
+
+```
+[PASS] server boot /api/health {'status': 'ok'}
+[PASS] 1a Bob POST /issues -> 201 201
+[PASS] 1b defaults BUG/OPEN/MEDIUM/null/null {'type': 'BUG', 'status': 'OPEN', 'priority': 'MEDIUM', 'assignee_id': None, 'due_date': None}
+[PASS] 2a PATCH description/priority -> 200 200
+[PASS] 2b due_date past -> 200 200
+[PASS] 2b due_date today -> 200 200
+[PASS] 2b due_date future -> 200 200
+[PASS] 2b due_date null -> 200 200
+[PASS] 2c malformed due_date -> 422 {'error': {'code': 'VALIDATION_ERROR', ...}}
+[PASS] 2d outside-workspace assignee -> 422 {'error': {'code': 'VALIDATION_ERROR', ...}}
+[PASS] 2e assign Bob -> 200 200
+[PASS] 2f clear assignee -> 200 null 200
+[PASS] 3a all 16 status transitions -> 200
+[PASS] 4a filter status=OPEN [...]
+[PASS] 4b filter priority=LOW [...]
+[PASS] 4c filter assignee_id [...]
+[PASS] 4d filter overdue=true [...]
+[PASS] 4e pagination envelope {'items': [...], 'page': 1, 'page_size': 1, 'total_items': 2, 'total_pages': 2}
+[PASS] 5a Bob DELETE issue -> 403 {'error': {'code': 'FORBIDDEN', ...}}
+[PASS] 5b Alice DELETE issue -> 204 204
+[PASS] 5c deleted issue detail -> 404 404
+[PASS] 5d deleted issue absent from list 200
+[PASS] 5e deleted issue absent from dashboard {... 'overdue_count': 0, 'overdue_issue_ids': []}
+[PASS] 5f comment on deleted issue -> 404 {'error': {'code': 'NOT_FOUND', ...}}
+[PASS] 5g ISSUE_DELETED preserved in activity [...]
+[PASS] 5h ISSUE_ASSIGNED/UNASSIGNED/STATUS_CHANGED/UPDATED present [...]
+[PASS] 6a Alice DELETE member -> 204 204
+[PASS] 6b Alpha issue unassigned None
+[PASS] 6c Beta issue assignment untouched <bob id>
+[PASS] 6d MEMBER_REMOVED + MEMBER_ISSUES_UNASSIGNED recorded [...]
+[PASS] 6e removed member next request -> 404 404
+
+UAT-05: 31/31 checks passed -> evidence/uat-05-results.json
+```
+
+## 5. Live boot + UAT-06 transcript (`python -B scripts/uat06_probe.py`, real `uvicorn run:app`)
+
+```
+[PASS] server boot /api/health {'status': 'ok'}
+[PASS] 1a comment 0 -> 201 201
+[PASS] 1b comment 0 shape/author/UTC {'id': ..., 'issue_id': ..., 'author_id': ..., 'body': 'Comment 0', 'created_at': '2026-12-27T14:55:47Z'}
+[PASS] 1a comment 1 -> 201 201
+[PASS] 1b comment 1 shape/author/UTC {...}
+[PASS] 1a comment 2 -> 201 201
+[PASS] 1b comment 2 shape/author/UTC {...}
+[PASS] 1c comments pagination page 1 {'items': [2 items], 'page': 1, 'page_size': 2, 'total_items': 3, 'total_pages': 2}
+[PASS] 1d comments pagination page 2 {'items': [1 item], 'page': 2, 'page_size': 2, 'total_items': 3, 'total_pages': 2}
+[PASS] 1e comment patch rejected 404
+[PASS] 1e comment delete rejected 404
+[PASS] 1e comment put rejected 404
+[PASS] 1f comments immutable after mutation attempts {... 'total_items': 3 ...}
+[PASS] 1g comment on deleted issue -> 404 {'error': {'code': 'NOT_FOUND', ...}}
+[PASS] 1h comment list on deleted issue -> 404 404
+[PASS] 1i comment on archived project -> 409 {'error': {'code': 'CONFLICT', ...}}
+[PASS] 1j comment list on archived project -> 200 200
+[PASS] 2a activity feed -> 200 200
+[PASS] 2b activity pagination metadata {'page': 1, 'page_size': 100, 'total_items': 22, 'total_pages': 1}
+[PASS] 2b2 activity page_size=20 envelope {... 'page': 1, 'page_size': 20, 'total_items': 22, 'total_pages': 2}
+[PASS] 2c all 16 canonical actions present ['COMMENT_ADDED', 'ISSUE_ASSIGNED', 'ISSUE_CREATED', 'ISSUE_DELETED', 'ISSUE_STATUS_CHANGED', 'ISSUE_UNASSIGNED', 'ISSUE_UPDATED', 'MEMBER_ADDED', 'MEMBER_ISSUES_UNASSIGNED', 'MEMBER_REMOVED', 'MEMBER_ROLE_CHANGED', 'PROJECT_ARCHIVED', 'PROJECT_CREATED', 'PROJECT_UNARCHIVED', 'PROJECT_UPDATED', 'WORKSPACE_CREATED']
+[PASS] 2d every action in canonical vocabulary []
+[PASS] 2e event shape complete 22
+[PASS] 2f event timestamps UTC ISO-8601 Z 22
+[PASS] 2g feed newest-first ['MEMBER_ISSUES_UNASSIGNED', 'MEMBER_REMOVED', 'ISSUE_CREATED']
+[PASS] 2h outsider activity -> 404 {'error': {'code': 'NOT_FOUND', ...}}
+[PASS] 3a POST /activity rejected 405
+[PASS] 3a PUT /activity rejected 405
+[PASS] 3a PATCH /activity rejected 405
+[PASS] 3a DELETE /activity rejected 405
+[PASS] 3b GET /activity/{id} -> 404 404
+[PASS] 3b POST /activity/{id} -> 404 404
+[PASS] 3b PATCH /activity/{id} -> 404 404
+[PASS] 3b DELETE /activity/{id} -> 404 404
+[PASS] 3c activity history unchanged 22
+
+UAT-06: 35/35 checks passed -> evidence/uat-06-results.json
+```
+
+## 6. Live boot + UAT-07 transcript (`python -B scripts/uat07_probe.py`, real `uvicorn run:app`)
+
+```
+[PASS] server boot /api/health {'status': 'ok'}
+[PASS] 2a dashboard -> 200 200
+[PASS] 2b dashboard shape {'status_totals': {'OPEN': 3, 'IN_PROGRESS': 2, 'RESOLVED': 1, 'CLOSED': 1}, 'priority_totals': {'LOW': 2, 'MEDIUM': 2, 'HIGH': 2, 'CRITICAL': 1}, 'overdue_count': 2, 'overdue_issue_ids': [2 ids]}
+[PASS] 2c status_totals exact {'OPEN': 3, 'IN_PROGRESS': 2, 'RESOLVED': 1, 'CLOSED': 1}
+[PASS] 2d priority_totals exact {'LOW': 2, 'MEDIUM': 2, 'HIGH': 2, 'CRITICAL': 1}
+[PASS] 2e overdue_count == 2 (yesterday + 5 days ago) 2
+[PASS] 2f overdue_issue_ids exact [2 ids]
+[PASS] 2g today/null/RESOLVED/CLOSED/deleted/archived excluded [2 ids]
+[PASS] 3a overdue filter matches dashboard ids [2 ids]
+[PASS] 3b overdue true/false partition all issues (2, 6, 8)
+[PASS] 4a workspace B dashboard isolated {'status_totals': {'OPEN': 2, ...}, 'overdue_count': 1, ...}
+[PASS] 4b workspace A dashboard unchanged by B {... 'overdue_count': 2 ...}
+[PASS] 5a outsider dashboard -> 404 {'error': {'code': 'NOT_FOUND', ...}}
+
+UAT-07: 13/13 checks passed -> evidence/uat-07-results.json
+```
+
+Full machine-readable transcripts: [uat-05-results.json](uat-05-results.json), [uat-06-results.json](uat-06-results.json), [uat-07-results.json](uat-07-results.json). Each probe is re-runnable and tears its own server down.
+
+## 7. Per-AC / per-requirement automated proof (Slice 4)
+
+| AC / ID | Proven by (`tests/test_issues_slice4.py`) |
+|---|---|
+| AC-2.8 | `test_ac28_member_removal_unassigns_workspace_issues_and_audits`, `test_ac28_member_removal_skips_deleted_issues_and_other_assignees`, `test_ac28_member_removal_without_assigned_issues_emits_only_removed` |
+| AC-4.1 | `test_ac41_create_issue_defaults_and_created_event`, `test_ac41_create_ignores_client_supplied_status_and_workspace` |
+| AC-4.2 | `test_ac42_list_excludes_deleted_and_other_workspace_issues`, `test_slice4_cross_workspace_isolation` |
+| AC-4.3 | `test_ac43_patch_persists_fields_and_advances_updated_at`, `test_ac43_patch_ignores_immutable_fields` |
+| AC-4.4 | `test_ac44_assignee_membership_validation_and_clearing` |
+| AC-4.5 | `test_ac45_delete_issue_admin_only_and_audited` |
+| AC-4.6 | `test_ac46_due_date_matrix_and_malformed_rejection`, `test_ac46_null_due_date_never_overdue` |
+| AC-4.7 | `test_ac47_filters_status_priority_assignee_and_overdue`, `test_ac47_filter_validation_errors`, `test_ac47_pagination_envelope_no_overlap` |
+| AC-4.8 | `test_ac48_all_sixteen_status_transitions_succeed`, `test_ac48_invalid_status_is_422` |
+| AC-4.9 | `test_ac49_patch_event_selection_matrix` |
+| AC-4.10 | `test_ac410_deleted_issue_is_absent_everywhere_but_activity`, `test_ac55_comment_archived_409_and_deleted_404` |
+| AC-5.1 | `test_ac51_comment_create_list_pagination_and_shape`, `test_ac51_comments_are_immutable_over_http`, `test_ac55_comment_archived_409_and_deleted_404` |
+| AC-5.2 | `test_ac52_activity_feed_newest_first_and_all_sixteen_actions` |
+| AC-5.3 | `test_ac54_activity_has_no_mutation_verbs` |
+| AC-5.4 | `test_ac54_activity_feed_pagination_metadata`, `test_ac53_outsider_gets_404_on_activity` |
+| AC-5.5 | `test_ac52_activity_feed_newest_first_and_all_sixteen_actions`, `test_slice4_issue_schema_check_rejects_invalid_enums` |
+| AC-6.1 | `test_ac61_dashboard_totals_exclude_deleted_and_archived` |
+| AC-6.2 | `test_ac62_utc_overdue_boundary_rule` |
+| AC-6.3 | `test_ac63_dashboard_workspace_isolation`, `test_slice4_cross_workspace_isolation` |
+| AC-6.4 | `test_ac64_dashboard_overdue_ids_match_overdue_filter` |
+| SEC-011/012/013/014 | `test_slice4_cross_workspace_isolation`, `test_ac41_create_ignores_client_supplied_status_and_workspace`, `test_ac43_patch_ignores_immutable_fields`, `test_ac44_assignee_membership_validation_and_clearing`, `test_ac45_delete_issue_admin_only_and_audited` |
+| Schema guards | `test_slice4_issue_schema_check_rejects_invalid_enums` |
+
+## 8. Slice 1 + Slice 2 + Slice 3 regression note
+
+All 127 pre-existing tests ran inside the 159-test run and passed **127/127**. No test was deleted, skipped, or weakened. One Slice-2 stub assertion was reconciled to the contract: `tests/test_workspaces.py::test_stub_routes_return_empty_envelopes_for_members` previously asserted `GET /{wid}/issues/{iid}/comments` returned `200` with an empty envelope for an unknown issue id; per AC-4.10 / AC-5.1 (and the Issue #7 instruction to tighten this Slice 3 debt) it now asserts `404 NOT_FOUND`. The reconciliation is recorded in `KNOWN-LIMITATIONS.md`.
+
+---
+
+# Appendix — TEST-EXECUTION-REPORT.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
 
 **Date:** 2026-12-27 · **Python:** 3.12.16 · **OS:** Linux (container)
 **Branch:** `feature/slice-3-projects-lifecycle` (off `main` @ `eda9150`)

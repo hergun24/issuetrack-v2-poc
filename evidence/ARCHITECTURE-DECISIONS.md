@@ -1,4 +1,66 @@
-# ARCHITECTURE-DECISIONS.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+# ARCHITECTURE-DECISIONS.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+
+Each decision cites the spec driver from `01-AGENT-INPUT/`. Alternatives considered are noted where the choice was non-trivial.
+
+## AD-22 — Static filter SQL constants with `? IS NULL OR` predicates (no string-built SQL)
+
+- **Driver:** AC-4.7 (filters `status`, `priority`, `assignee_id`, `overdue` + pagination); SEC-022 (parameterized SQL only); bandit `B608`.
+- **Decision:** `app/store/issues.py` defines module-level constants `_FILTER_WHERE`, `_LIST_SQL`, `_COUNT_SQL`. Every optional filter is expressed as `? IS NULL OR <predicate>` and `_filter_params(workspace_id, status, priority, assignee_id, overdue, today)` supplies the bound values in a fixed order. `list_filtered` and `count_filtered` share `_FILTER_WHERE`, so the page and the total can never disagree. `app/validation.py::parse_issue_filters` turns empty query values into "absent" and raises `422 VALIDATION_ERROR` for an invalid enum or a non-boolean `overdue`.
+- **Alternatives:** build the `WHERE` clause by string concatenation per request (bandit `B608`, injection risk); filter in Python after loading all rows (unbounded memory, breaks pagination totals).
+- **Consequence:** the SQL text is a constant, bandit is clean, and the filter set is provably identical between the list and the count (`test_ac47_*`).
+
+## AD-23 — One shared overdue predicate for the list filter and the dashboard (AC-6.4)
+
+- **Driver:** AC-6.2 (UTC midnight boundary), AC-6.4 (`?overdue=true` must equal `dashboard.overdue_issue_ids` 100%).
+- **Decision:** the overdue rule `due_date IS NOT NULL AND due_date < today_utc() AND status NOT IN ('RESOLVED','CLOSED') AND i.deleted = 0 AND p.archived = 0` is written once in `_FILTER_WHERE` and once in `dashboard_aggregates` with the same `JOIN projects p` scoping. `?overdue=false` is the exact complement within the workspace's non-deleted issues. `today_utc()` returns the UTC calendar date (`YYYY-MM-DD`), so the host OS timezone cannot shift the boundary.
+- **Alternatives:** compute overdue in the router from a Python list (two code paths that can drift); use `datetime('now')` in SQL (UTC but includes a time component, breaking the date-only rule).
+- **Consequence:** `test_ac64_dashboard_overdue_ids_match_overdue_filter` and UAT-07 3a prove the two sets are identical; `test_ac62_utc_overdue_boundary_rule` proves today/null/RESOLVED/CLOSED are excluded.
+
+## AD-24 — Unrestricted 16-pair status transitions (no state-machine graph)
+
+- **Driver:** AC-4.8 (all 16 ordered pairs among `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED` succeed, including `CLOSED → OPEN` and same-status updates).
+- **Decision:** `patch_issue` validates `status` only against the enum (`validate_enum`) and never consults a transition table. The schema CHECK constraint on `issues.status` enforces the vocabulary, not a graph.
+- **Alternatives:** a transition matrix (would reject legal AC-4.8 pairs); a separate `status_transitions` table (over-engineering for a POC).
+- **Consequence:** `test_ac48_all_sixteen_status_transitions_succeed` iterates the full 4×4 matrix and asserts `200` for each; `test_ac48_invalid_status_is_422` proves an unknown status is still rejected.
+
+## AD-25 — Per-field activity event selection on issue patch
+
+- **Driver:** AC-4.9 (status-only → `ISSUE_STATUS_CHANGED`; assignee-only set → `ISSUE_ASSIGNED`; assignee-only clear → `ISSUE_UNASSIGNED`; any other/multi-field → `ISSUE_UPDATED`).
+- **Decision:** `app/routers/workspace_resources.py::_issue_patch_action(changes)` inspects the parsed patch keys: `{"status"}` → `ISSUE_STATUS_CHANGED`; `{"assignee_id"}` with a non-null value → `ISSUE_ASSIGNED`; `{"assignee_id"}` with `null` → `ISSUE_UNASSIGNED`; any other non-empty set → `ISSUE_UPDATED`; an empty body returns early from `patch_issue` with no event. The helper no longer needs the existing row, so the signature is `_issue_patch_action(changes)`.
+- **Alternatives:** emit one event per changed field (would produce multiple events for a single PATCH and break the AC-4.9 single-event rule); emit `ISSUE_UPDATED` for everything (loses the status/assignee distinction).
+- **Consequence:** `test_ac49_patch_event_selection_matrix` asserts exactly one event of the expected action for each of the four cases plus the empty-body no-op.
+
+## AD-26 — Member removal unassigns issues inside the same write transaction (AC-2.8)
+
+- **Driver:** AC-2.8 (removing a member sets `assignee_id = null` on every issue of that workspace assigned to them; `MEMBER_REMOVED` + one `MEMBER_ISSUES_UNASSIGNED` per issue; other workspaces untouched).
+- **Decision:** `app/store/issues.py::unassign_member_issues(conn, workspace_id, user_id)` selects the affected non-deleted issue ids (`WHERE workspace_id = ? AND assignee_id = ? AND deleted = 0 ORDER BY created_at ASC, rowid ASC`), runs one scoped `UPDATE ... SET assignee_id = NULL, updated_at = ?`, and returns the ids. `app/routers/workspaces.py::delete_member` calls it inside the existing `write_transaction`, records `MEMBER_REMOVED`, then records one `MEMBER_ISSUES_UNASSIGNED` (target_type `issue`) per returned id.
+- **Alternatives:** unassign in a separate transaction (could leave a removed member still assigned if the second tx fails); emit one aggregate event (AC-2.8 requires one per issue).
+- **Consequence:** `test_ac28_member_removal_unassigns_workspace_issues_and_audits` proves two Alpha issues are unassigned, the Beta issue is untouched, and exactly two `MEMBER_ISSUES_UNASSIGNED` events are recorded; `test_ac28_member_removal_skips_deleted_issues_and_other_assignees` proves soft-deleted issues and other assignees are skipped.
+
+## AD-27 — Soft-delete semantics and the deleted-issue `404` rule on comment reads
+
+- **Driver:** AC-4.10 (deleted issue: `404` on detail, absent from list/dashboard, `404` on comment create and comment list, `ISSUE_DELETED` preserved); AC-5.1; Issue #7 instruction to tighten the Slice 3 debt.
+- **Decision:** `issues.soft_delete_issue` sets `deleted = 1` and advances `updated_at`; `issues.find_issue` filters `deleted = 0`, so every route that resolves an issue through it (`get_issue`, `patch_issue`, `delete_issue`, `create_issue_comment`, `list_issue_comments`) returns `404 NOT_FOUND` for a deleted or cross-workspace id. `list_issue_comments` now raises `errors.not_found_error()` instead of returning an empty envelope. The Slice 2 stub assertion in `tests/test_workspaces.py::test_stub_routes_return_empty_envelopes_for_members` was reconciled to assert `404 NOT_FOUND` for the comments route (contract-demanded; no other assertion weakened).
+- **Alternatives:** hard-delete the row (loses the `ISSUE_DELETED` audit trail); keep the empty-envelope stub (violates AC-4.10/AC-5.1).
+- **Consequence:** `test_ac410_deleted_issue_is_absent_everywhere_but_activity` and `test_ac55_comment_archived_409_and_deleted_404` prove the full deleted-issue matrix; `ISSUE_DELETED` remains in the activity feed.
+
+## AD-28 — Strictly advancing `updated_at` without sleeping
+
+- **Driver:** AC-4.3 (`updated_at` is current UTC ISO-8601 `Z` and advances on PATCH).
+- **Decision:** `app/store/issues.py::_advance_timestamp(previous)` returns `db.utc_now()` unless it is `<= previous`, in which case it returns `previous + 1 s`. `update_issue` passes the current row's `updated_at` so two writes in the same wall-clock second still produce a strictly later timestamp.
+- **Alternatives:** `time.sleep(1)` between writes (slows the suite); millisecond timestamps (would change the contract's second-precision `Z` format).
+- **Consequence:** `test_ac43_patch_persists_fields_and_advances_updated_at` asserts `updated_at > created_at` without any sleep.
+
+## AD-29 — Comment pagination and immutability by construction
+
+- **Driver:** AC-5.1 (comment create/list pagination; immutable; `author_id` + UTC `created_at`); AC-5.5 (comment on archived project → `409`, on deleted issue → `404`).
+- **Decision:** `issues.create_comment` inserts `{id, issue_id, author_id, body, created_at}`; `list_comments` / `count_comments` paginate with `LIMIT ? OFFSET ?` and `build_pagination_envelope`. No update/delete route exists for comments, so `PATCH`/`PUT`/`DELETE` on a comment path return `404` and the stored rows are immutable. `create_issue_comment` goes through `_require_issue_writable` (deleted/unknown → `404`, archived project → `409`); `list_issue_comments` resolves the issue via `find_issue` (deleted/unknown → `404`) but does not call the archive gate (reads stay `200`).
+- **Alternatives:** add comment edit/delete endpoints (not in the contract; would break immutability); return `200` for a deleted issue's comments (violates AC-4.10).
+- **Consequence:** `test_ac51_comment_create_list_pagination_and_shape`, `test_ac51_comments_are_immutable_over_http`, and `test_ac55_comment_archived_409_and_deleted_404` prove the matrix; UAT-06 1a–1j confirms it live.
+
+---
+
+# Appendix — ARCHITECTURE-DECISIONS.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
 
 Each decision cites the spec driver from `01-AGENT-INPUT/`. Alternatives considered are noted where the choice was non-trivial.
 

@@ -1,0 +1,494 @@
+{
+  "uat": "UAT-06",
+  "total": 35,
+  "passed": 35,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "server boot /api/health",
+      "pass": true,
+      "detail": {
+        "status": "ok"
+      }
+    },
+    {
+      "check": "1a comment 0 -> 201",
+      "pass": true,
+      "detail": 201
+    },
+    {
+      "check": "1b comment 0 shape/author/UTC",
+      "pass": true,
+      "detail": {
+        "id": "8dafd4e934884c78a119ad3b48f84c83",
+        "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+        "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+        "body": "Comment 0",
+        "created_at": "2026-12-27T14:55:47Z"
+      }
+    },
+    {
+      "check": "1a comment 1 -> 201",
+      "pass": true,
+      "detail": 201
+    },
+    {
+      "check": "1b comment 1 shape/author/UTC",
+      "pass": true,
+      "detail": {
+        "id": "4b171dbf0731479e976e4b6f2c35ec25",
+        "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+        "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+        "body": "Comment 1",
+        "created_at": "2026-12-27T14:55:47Z"
+      }
+    },
+    {
+      "check": "1a comment 2 -> 201",
+      "pass": true,
+      "detail": 201
+    },
+    {
+      "check": "1b comment 2 shape/author/UTC",
+      "pass": true,
+      "detail": {
+        "id": "6a434df1b82541bb883a4530a30ee5ad",
+        "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+        "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+        "body": "Comment 2",
+        "created_at": "2026-12-27T14:55:47Z"
+      }
+    },
+    {
+      "check": "1c comments pagination page 1",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "id": "8dafd4e934884c78a119ad3b48f84c83",
+            "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+            "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "body": "Comment 0",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "4b171dbf0731479e976e4b6f2c35ec25",
+            "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+            "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "body": "Comment 1",
+            "created_at": "2026-12-27T14:55:47Z"
+          }
+        ],
+        "page": 1,
+        "page_size": 2,
+        "total_items": 3,
+        "total_pages": 2
+      }
+    },
+    {
+      "check": "1d comments pagination page 2",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "id": "6a434df1b82541bb883a4530a30ee5ad",
+            "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+            "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "body": "Comment 2",
+            "created_at": "2026-12-27T14:55:47Z"
+          }
+        ],
+        "page": 2,
+        "page_size": 2,
+        "total_items": 3,
+        "total_pages": 2
+      }
+    },
+    {
+      "check": "1e comment patch rejected",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "1e comment delete rejected",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "1e comment put rejected",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "1f comments immutable after mutation attempts",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "id": "8dafd4e934884c78a119ad3b48f84c83",
+            "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+            "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "body": "Comment 0",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "4b171dbf0731479e976e4b6f2c35ec25",
+            "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+            "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "body": "Comment 1",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "6a434df1b82541bb883a4530a30ee5ad",
+            "issue_id": "e95a61c73510458ba9be44cbaa14af47",
+            "author_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "body": "Comment 2",
+            "created_at": "2026-12-27T14:55:47Z"
+          }
+        ],
+        "page": 1,
+        "page_size": 20,
+        "total_items": 3,
+        "total_pages": 1
+      }
+    },
+    {
+      "check": "1g comment on deleted issue -> 404",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found"
+        }
+      }
+    },
+    {
+      "check": "1h comment list on deleted issue -> 404",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "1i comment on archived project -> 409",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "CONFLICT",
+          "message": "Project is archived; all writes are rejected"
+        }
+      }
+    },
+    {
+      "check": "1j comment list on archived project -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2a activity feed -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2b activity pagination metadata",
+      "pass": true,
+      "detail": {
+        "page": 1,
+        "page_size": 100,
+        "total_items": 22,
+        "total_pages": 1
+      }
+    },
+    {
+      "check": "2b2 activity page_size=20 envelope",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "id": "936e81481be041518504a0bc6fd3eb91",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "MEMBER_ISSUES_UNASSIGNED",
+            "target_type": "issue",
+            "target_id": "535ee4906df8485387ea85a9de6d6085",
+            "created_at": "2026-12-27T14:55:48Z"
+          },
+          {
+            "id": "2df8f36bf65240aaacfaaade867f2629",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "MEMBER_REMOVED",
+            "target_type": "user",
+            "target_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "created_at": "2026-12-27T14:55:48Z"
+          },
+          {
+            "id": "6eee9a05e9d84db794b37c2e37fd244a",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "ISSUE_CREATED",
+            "target_type": "issue",
+            "target_id": "535ee4906df8485387ea85a9de6d6085",
+            "created_at": "2026-12-27T14:55:48Z"
+          },
+          {
+            "id": "7666d0aad69f494fac01a78e3d8dd9ed",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "MEMBER_ROLE_CHANGED",
+            "target_type": "user",
+            "target_id": "2b6f64fd29cb4224a6963f6d6d5f3ca4",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "ad0041d15d4b40b0a338626f00a8a893",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "MEMBER_ROLE_CHANGED",
+            "target_type": "user",
+            "target_id": "2b6f64fd29cb4224a6963f6d6d5f3ca4",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "f363b6afaa6446f7a92079cc7ac7ecaf",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "PROJECT_UPDATED",
+            "target_type": "project",
+            "target_id": "c0b9cc83f79d407e9211610ccf63505c",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "749ae7c23c8d40c8b4b597af9d8fac8a",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "ISSUE_UNASSIGNED",
+            "target_type": "issue",
+            "target_id": "e95a61c73510458ba9be44cbaa14af47",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "99097912346f46bc82f0889681ab7a88",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "ISSUE_ASSIGNED",
+            "target_type": "issue",
+            "target_id": "e95a61c73510458ba9be44cbaa14af47",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "449a9aa8fa5341d2823d1c2fa08ea94f",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "ISSUE_STATUS_CHANGED",
+            "target_type": "issue",
+            "target_id": "e95a61c73510458ba9be44cbaa14af47",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "bfab47ccdff64640b8d4a73de09337a0",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "ISSUE_UPDATED",
+            "target_type": "issue",
+            "target_id": "e95a61c73510458ba9be44cbaa14af47",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "4f722abc7ae348129ab3f0f2d930d931",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "PROJECT_UNARCHIVED",
+            "target_type": "project",
+            "target_id": "c0b9cc83f79d407e9211610ccf63505c",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "bdc2c4671484460cb01b659318336dc3",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "PROJECT_ARCHIVED",
+            "target_type": "project",
+            "target_id": "c0b9cc83f79d407e9211610ccf63505c",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "e01deca13cf8413eae5aa36e5e954a08",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "ISSUE_DELETED",
+            "target_type": "issue",
+            "target_id": "d8f3929c4803433eb2e202f4e8d6c649",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "e0695fc2864e425ca1a0c3bae37a742b",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "ISSUE_CREATED",
+            "target_type": "issue",
+            "target_id": "d8f3929c4803433eb2e202f4e8d6c649",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "cd36670ccd6d4e37baa8e0b9e577b420",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "COMMENT_ADDED",
+            "target_type": "comment",
+            "target_id": "6a434df1b82541bb883a4530a30ee5ad",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "b60e133fcc644f5ea37bb29bca70b62e",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "COMMENT_ADDED",
+            "target_type": "comment",
+            "target_id": "4b171dbf0731479e976e4b6f2c35ec25",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "56e42ceae32b47e88a4c3183dd407942",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "COMMENT_ADDED",
+            "target_type": "comment",
+            "target_id": "8dafd4e934884c78a119ad3b48f84c83",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "d9edaaa2099747e2ada2c8f47199505a",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d137383c50dd44f1b6ec3c0af21f575e",
+            "action": "ISSUE_CREATED",
+            "target_type": "issue",
+            "target_id": "e95a61c73510458ba9be44cbaa14af47",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "ca01090bd1324391be4515b1d77e7c7c",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "PROJECT_CREATED",
+            "target_type": "project",
+            "target_id": "c0b9cc83f79d407e9211610ccf63505c",
+            "created_at": "2026-12-27T14:55:47Z"
+          },
+          {
+            "id": "023bc23115be41e994d9ca2d19762c65",
+            "workspace_id": "77681b9cb16440d1a6793bf3f3d30222",
+            "actor_id": "d1b50079aaec4a728f340f2f917bc2fc",
+            "action": "MEMBER_ADDED",
+            "target_type": "user",
+            "target_id": "2b6f64fd29cb4224a6963f6d6d5f3ca4",
+            "created_at": "2026-12-27T14:55:47Z"
+          }
+        ],
+        "page": 1,
+        "page_size": 20,
+        "total_items": 22,
+        "total_pages": 2
+      }
+    },
+    {
+      "check": "2c all 16 canonical actions present",
+      "pass": true,
+      "detail": [
+        "COMMENT_ADDED",
+        "ISSUE_ASSIGNED",
+        "ISSUE_CREATED",
+        "ISSUE_DELETED",
+        "ISSUE_STATUS_CHANGED",
+        "ISSUE_UNASSIGNED",
+        "ISSUE_UPDATED",
+        "MEMBER_ADDED",
+        "MEMBER_ISSUES_UNASSIGNED",
+        "MEMBER_REMOVED",
+        "MEMBER_ROLE_CHANGED",
+        "PROJECT_ARCHIVED",
+        "PROJECT_CREATED",
+        "PROJECT_UNARCHIVED",
+        "PROJECT_UPDATED",
+        "WORKSPACE_CREATED"
+      ]
+    },
+    {
+      "check": "2d every action in canonical vocabulary",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "2e event shape complete",
+      "pass": true,
+      "detail": 22
+    },
+    {
+      "check": "2f event timestamps UTC ISO-8601 Z",
+      "pass": true,
+      "detail": 22
+    },
+    {
+      "check": "2g feed newest-first",
+      "pass": true,
+      "detail": [
+        "MEMBER_ISSUES_UNASSIGNED",
+        "MEMBER_REMOVED",
+        "ISSUE_CREATED"
+      ]
+    },
+    {
+      "check": "2h outsider activity -> 404",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found"
+        }
+      }
+    },
+    {
+      "check": "3a POST /activity rejected",
+      "pass": true,
+      "detail": 405
+    },
+    {
+      "check": "3a PUT /activity rejected",
+      "pass": true,
+      "detail": 405
+    },
+    {
+      "check": "3a PATCH /activity rejected",
+      "pass": true,
+      "detail": 405
+    },
+    {
+      "check": "3a DELETE /activity rejected",
+      "pass": true,
+      "detail": 405
+    },
+    {
+      "check": "3b GET /activity/{id} -> 404",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "3b POST /activity/{id} -> 404",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "3b PATCH /activity/{id} -> 404",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "3b DELETE /activity/{id} -> 404",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "check": "3c activity history unchanged",
+      "pass": true,
+      "detail": 22
+    }
+  ]
+}

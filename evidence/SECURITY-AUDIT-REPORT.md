@@ -1,4 +1,66 @@
-# SECURITY-AUDIT-REPORT.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+# SECURITY-AUDIT-REPORT.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+
+**Date:** 2026-12-27 · **Scope:** `app/` (2173 LOC scanned; 2724 total) + `tests/test_issues_slice4.py` + `scripts/uat0{5,6,7}_probe.py` + `requirements.txt` · **Branch:** `feature/slice-4-issues-domain`
+
+## 1. Static analysis — bandit
+
+```
+$ bandit -r app/ -ll
+Test results:
+        No issues identified.
+
+Code scanned:
+        Total lines of code: 2173
+        Total lines skipped (#nosec): 0
+        Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+        Total issues (by severity):
+                Undefined: 0
+                Low: 0
+                Medium: 0
+                High: 0
+        Total issues (by confidence):
+                Undefined: 0
+                Low: 0
+                Medium: 0
+                High: 0
+Files skipped (0):
+exit code: 0
+```
+
+No `#nosec` suppressions exist in the codebase. The Slice 4 issue-list filter SQL is built from module-level static constants (`_FILTER_WHERE`, `_LIST_SQL`, `_COUNT_SQL`) with `?` bindings only — no f-string or concatenated SQL — so no `B608` finding is raised. `app/store/issues.py` contains no string-built SQL.
+
+## 2. Test-gate evidence for the Slice-4 security requirements
+
+| ID | Requirement | Verified by (`tests/test_issues_slice4.py`) |
+|---|---|---|
+| SEC-011 | Membership verified per request; zero cross-workspace rows in issue list/dashboard/activity | `test_slice4_cross_workspace_isolation`, `test_ac63_dashboard_workspace_isolation` |
+| SEC-012 | Client-supplied issue/comment IDs verified against workspace hierarchy (`404` on tampering) | `test_slice4_cross_workspace_isolation` (detail/patch/delete/comments on a cross-workspace issue id → `404`) |
+| SEC-013 | Cross-workspace assignee rejected (`422`); `workspace_id`/`project_id`/`status`/`deleted` mass assignment prevented | `test_ac41_create_ignores_client_supplied_status_and_workspace`, `test_ac43_patch_ignores_immutable_fields`, `test_ac44_assignee_membership_validation_and_clearing` |
+| SEC-014 | `MEMBER` cannot delete issues (`403`) | `test_ac45_delete_issue_admin_only_and_audited` |
+| SEC-022 | Parameterized SQL only; bandit clean | bandit run above (0 issues) |
+| SEC-030 | Activity records actor/action/target/workspace/UTC timestamp from the canonical vocabulary | `test_ac52_activity_feed_newest_first_and_all_sixteen_actions` |
+| SEC-031 | Activity immutable across HTTP | `test_ac54_activity_has_no_mutation_verbs`; UAT-06 3a/3b/3c |
+| SEC-032 | State change + activity event atomic; rejected writes leave no event | `test_ac28_member_removal_unassigns_workspace_issues_and_audits` (unassign + events in one tx), `test_ac49_patch_event_selection_matrix` |
+| AC-7.2 | `403` / `404` / `409` / `422` envelopes | assertions on `response.json()["error"]["code"]` across `test_issues_slice4.py` |
+
+## 3. Manual review findings (Slice 4)
+
+1. **Filter SQL is a fixed constant with bound parameters (SEC-022).** `_FILTER_WHERE` expresses every optional filter as `? IS NULL OR <predicate>`; `_filter_params` supplies the values in a fixed order. No user input is ever interpolated into SQL text, and `list_filtered`/`count_filtered` share the same `WHERE` clause so the page and the total can never disagree.
+2. **The overdue predicate is shared between the list filter and the dashboard (AC-6.4).** Both `_FILTER_WHERE` and `dashboard_aggregates` use `due_date IS NOT NULL AND due_date < today_utc() AND status NOT IN ('RESOLVED','CLOSED')` with `i.deleted = 0 AND p.archived = 0`, so `?overdue=true` and `dashboard.overdue_issue_ids` are identical by construction (proven by `test_ac64_*` and UAT-07 3a).
+3. **Cross-workspace issue ids resolve to `404` on every issue/comment route.** `issues.find_issue(conn, wid, iid)` is workspace-scoped and `deleted = 0`; `list_issue_comments` now raises `404 NOT_FOUND` for an unknown/deleted/cross-workspace issue (closing the Slice 3 empty-envelope stub). `test_slice4_cross_workspace_isolation` exercises detail/patch/delete/comment-create/comment-list with a foreign issue id.
+4. **Assignee validation is workspace-scoped (AC-4.4, SEC-013).** `_validate_assignee` looks up membership in `{wid}` only; an outsider or unknown user id becomes `422 VALIDATION_ERROR` before any `UPDATE`.
+5. **Mass assignment is prevented by whitelisting.** `parse_issue_create` / `parse_issue_patch` read only contract fields; `update_issue` is a fixed-column `UPDATE ... SET title, description, type, status, priority, assignee_id, due_date, updated_at WHERE id = ? AND workspace_id = ? AND deleted = 0` — `workspace_id` and `project_id` are never in the SET list.
+6. **Member removal unassign is workspace-scoped and atomic (AC-2.8).** `unassign_member_issues` selects and updates with `WHERE workspace_id = ? AND assignee_id = ? AND deleted = 0`; `delete_member` records `MEMBER_REMOVED` and one `MEMBER_ISSUES_UNASSIGNED` per returned id inside the same `write_transaction`, so a failure rolls back both the unassign and the events. Issues in other workspaces are untouched (`test_ac28_*`, UAT-05 6c).
+7. **No activity event on rejected writes.** Every write path raises before `activity.record`; an empty PATCH returns early with no event (`test_ac49_patch_event_selection_matrix`).
+8. **No sensitive data in issue/comment/dashboard responses.** Public shapes contain only contract fields (`id`, ids, text fields, enums, timestamps); no hashes, tokens, or internal counters leak.
+9. **Validation order avoids existence leaks to non-members.** All Slice 4 routes depend on `require_workspace_member` / `require_workspace_admin`, so an outsider gets `404` before any parser runs (`test_slice4_cross_workspace_isolation` covers every issue/comment/filter/dashboard/activity route).
+10. **Activity feed has no mutation surface.** No `POST`/`PUT`/`PATCH`/`DELETE` route is registered on `/activity` or `/activity/{id}`; the server answers `405`/`404` and the history is unchanged (UAT-06 3a/3b/3c).
+
+---
+
+# Appendix — SECURITY-AUDIT-REPORT.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
 
 **Date:** 2026-12-27 · **Scope:** `app/` (2023 LOC) + `tests/test_projects_slice3.py` + `requirements.txt` · **Branch:** `feature/slice-3-projects-lifecycle`
 

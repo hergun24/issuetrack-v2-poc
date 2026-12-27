@@ -1,4 +1,90 @@
-# RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 3 (projects lifecycle, archive rules, dashboard)
+# RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 4 (full issues domain, AC-2.8, comments & dashboard parity)
+
+Fresh-machine setup, gates, live boot, and UAT-05/06/07 walkthrough. Requires Python 3.11+ (tested on 3.12.16) and network access to PyPI only for `pip install` (runtime is fully offline, NFR-008).
+
+## 1. Clone and branch
+
+```bash
+git clone https://github.com/hergun24/issuetrack-v2-poc.git
+cd issuetrack-v2-poc
+git checkout feature/slice-4-issues-domain   # PR branch (or main after merge)
+```
+
+## 2. Install pinned dependencies (SEC-026)
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt     # pin set unchanged from Slices 1–3
+```
+
+## 3. Environment (SEC-005)
+
+Same env vars as prior slices (all optional): `IT_DB_PATH` (default `data/issuetrack.db`), `IT_SCRYPT_N/R/P`, `IT_LOGIN_RATE_LIMIT_MAX/WINDOW_S`, `IT_MAX_BODY_BYTES`, `IT_CORS_ORIGINS`, `IT_HOST`, `IT_PORT`. The boot migration upgrades an existing Slice 1/2/3 DB file in place (schema v1/v2/v3 → v3, idempotent, non-destructive).
+
+## 4. Static gates
+
+```bash
+flake8 . --count --select=E9,F63,F7,F82        # expect: 0
+bandit -r app/ -ll                              # expect: No issues identified. (2173 LOC, 0 #nosec)
+```
+
+## 5. Test suite (NFR-007)
+
+```bash
+python -B -m pytest -v                          # expect: 159 passed, 0 skipped/xfail
+python -B -m pytest tests/test_issues_slice4.py -v  # slice-4 only: 32 passed
+```
+
+Time: ~140 s for the full suite; ~50 s for `test_issues_slice4.py`.
+
+## 6. Live boot
+
+```bash
+IT_DB_PATH=./data/issuetrack.db python -B -m uvicorn run:app --host 0.0.0.0 --port 8000
+curl http://127.0.0.1:8000/api/health          # expect: {"status":"ok"}
+```
+
+## 7. UAT-05 walkthrough (issues domain, AC-2.8 auto-unassign)
+
+Run the bundled probe against a clean DB (it spawns and tears down its own uvicorn on port 8138):
+
+```bash
+python -B scripts/uat05_probe.py
+# expect: UAT-05: 31/31 checks passed -> evidence/uat-05-results.json
+```
+
+Manual equivalent against any running server:
+
+1. Register `alice@example.com` (creates workspace **Alpha** as ADMIN) and `bob@example.com`; add Bob to Alpha as `MEMBER`; create a project `P1`; create a second workspace **Beta** with Bob as a member and a project `P2`.
+2. Bob `POST /api/workspaces/{alpha}/issues {"project_id":"P1","title":"Fix login timeout"}` → `201` with defaults `type=BUG`, `status=OPEN`, `priority=MEDIUM`, `assignee_id=null`, `due_date=null`.
+3. Bob `PATCH /issues/{iid}` with `description`/`priority` → `200`; `due_date` past/today/future/`null` → `200`; malformed `due_date` → `422`; outsider `assignee_id` → `422`; assign Bob → `200`; `{"assignee_id": null}` → `200 null`.
+4. Bob patches `status` across all 16 ordered pairs → every one `200`.
+5. `GET /issues?status=OPEN`, `?priority=LOW`, `?assignee_id=<bob>`, `?overdue=true`, `?page=1&page_size=1` → exact subsets + pagination envelope.
+6. Bob `DELETE /issues/{iid}` → `403`; Alice `DELETE` → `204`; detail → `404`; absent from list/dashboard; comment on deleted issue → `404`; `ISSUE_DELETED` still in activity.
+7. Alice `DELETE /api/workspaces/{alpha}/members/{bob}` → `204`; Alpha issues assigned to Bob are unassigned; Beta issue assignment untouched; activity has `MEMBER_REMOVED` + `MEMBER_ISSUES_UNASSIGNED`; Bob's next request → `404`.
+
+## 8. UAT-06 walkthrough (immutable comments, append-only activity feed)
+
+```bash
+python -B scripts/uat06_probe.py
+# expect: UAT-06: 35/35 checks passed -> evidence/uat-06-results.json
+```
+
+Manual equivalent: create 3 comments on an active issue (`201` with `author_id` + UTC `created_at`), paginate `GET /comments?page=1&page_size=2` then `page=2`; `PATCH`/`PUT`/`DELETE` a comment path → `404` and the list is unchanged; comment on a deleted issue → `404`; comment on an archived project → `409` (list stays `200`); `GET /activity` → newest-first paginated feed containing all 16 canonical actions; outsider → `404`; `POST`/`PUT`/`PATCH`/`DELETE /activity` → `405`; `/activity/{id}` → `404`; history unchanged.
+
+## 9. UAT-07 walkthrough (dashboard aggregation, UTC overdue consistency)
+
+```bash
+python -B scripts/uat07_probe.py
+# expect: UAT-07: 13/13 checks passed -> evidence/uat-07-results.json
+```
+
+Manual equivalent: seed an active project with issues across statuses/priorities and due dates (yesterday UTC, today UTC, tomorrow UTC, `null`, plus past-due `RESOLVED`/`CLOSED`, a deleted issue, and an archived-project issue); `GET /dashboard` → exact `status_totals`/`priority_totals`, `overdue_count` counts only strictly-past open/in-progress issues; `GET /issues?overdue=true&page_size=100` ids == `dashboard.overdue_issue_ids`; a second workspace's dashboard is isolated; an outsider gets `404`.
+
+---
+
+# Appendix — RUNBOOK-CLEAN-START.md — IssueTrack Lite v2, Slice 3 (projects lifecycle, archive rules, dashboard)
 
 Fresh-machine setup, gates, live boot, and UAT-04 walkthrough. Requires Python 3.11+ (tested on 3.12.16) and network access to PyPI only for `pip install` (runtime is fully offline, NFR-008).
 

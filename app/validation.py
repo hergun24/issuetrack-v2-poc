@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import re
+from typing import Any
 
 from . import config, errors
 
@@ -307,6 +308,36 @@ def parse_issue_patch(body: dict) -> dict:
     if "due_date" in body:
         parsed["due_date"] = validate_due_date(body["due_date"])
     return parsed
+
+
+def parse_issue_filters(query_params: Any) -> dict:
+    """Parse AC-4.7 issue-list filters from query params.
+
+    Empty values are treated as absent. Invalid enum or boolean values are a
+    semantic violation -> `422 VALIDATION_ERROR`.
+    """
+    filters: dict = {}
+    raw_status = query_params.get("status")
+    if raw_status not in (None, ""):
+        filters["status"] = validate_enum(
+            "status", raw_status, ISSUE_STATUS_VALUES)
+    raw_priority = query_params.get("priority")
+    if raw_priority not in (None, ""):
+        filters["priority"] = validate_enum(
+            "priority", raw_priority, ISSUE_PRIORITY_VALUES)
+    raw_assignee = query_params.get("assignee_id")
+    if raw_assignee not in (None, ""):
+        filters["assignee_id"] = raw_assignee
+    raw_overdue = query_params.get("overdue")
+    if raw_overdue not in (None, ""):
+        lowered = raw_overdue.lower()
+        if lowered == "true":
+            filters["overdue"] = True
+        elif lowered == "false":
+            filters["overdue"] = False
+        else:
+            raise _fail("overdue", "must be true or false")
+    return filters
 
 
 def parse_comment_create(body: dict) -> dict:
