@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import config, db, errors
@@ -30,6 +32,10 @@ _DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:8000",
     "http://127.0.0.1:8000",
 ]
+
+# Static browser UI assets (AC-7.3). Resolved relative to the repo root so the
+# app works regardless of the process working directory.
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
 def _allowed_origins() -> list[str]:
@@ -110,5 +116,19 @@ def create_app(db_path: str | None = None) -> FastAPI:
     app.include_router(me.router)
     app.include_router(workspaces.router)
     app.include_router(workspace_resources.router)
+
+    # --- Static browser UI (AC-7.3) --------------------------------------
+    # `GET /` serves the single-page shell; `/static/*` serves the CSS/JS
+    # bundle. Only these two paths are UI-facing: every other unknown path
+    # (including `/api/*`) still falls through to the JSON error envelope
+    # handlers above, so JSON clients are never handed HTML (AC-7.2).
+    if STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)),
+                  name="static")
+
+        @app.get("/", include_in_schema=False)
+        def _index() -> FileResponse:
+            return FileResponse(STATIC_DIR / "index.html",
+                                media_type="text/html; charset=utf-8")
 
     return app

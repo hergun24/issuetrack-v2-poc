@@ -1,4 +1,125 @@
-# TEST-EXECUTION-REPORT.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+# TEST-EXECUTION-REPORT.md — Slice 5 (Issue #9: static browser UI, AC-7.3, UAT-08 closure)
+
+**Date:** 2026-12-27 · **Python:** 3.12.16 · **OS:** Linux (container)
+**Branch:** `feature/slice-5-static-ui` (off `main` @ `ee70216`)
+**Installed stack:** fastapi 0.168.5 · starlette 1.11.2 · uvicorn 0.58.0 · pydantic 2.14.4 · httpx 0.28.1 · httpx2 2.18.2 · pytest 9.2.0 · flake8 7.5.0 · bandit 1.9.4
+**UAT-08 probe interpreter:** Playwright 1.55.0 (Chromium 1187) + fastapi 0.116.2 + uvicorn 0.35.0 + httpx 0.28.1
+
+## Gate commands and results
+
+| # | Command (verbatim) | Expected | Observed | Status |
+|---|---|---|---|---|
+| 1 | `flake8 --select=E9,F63,F7,F82 app tests scripts run.py` | `0` (exit 0) | `0`, exit code 0 | PASS |
+| 2 | `python -B -m pytest -q` | 100% pass, 0 skipped/xfail | `170 passed in 162.00s` — 159 Slice 1–4 + 11 Slice 5, 0 failed, 0 skipped, 0 xfail | PASS |
+| 3 | `bandit -r app/ -ll` | no unverified Medium/High | `No issues identified.` — Low/Medium/High = 0/0/0; 0 `#nosec` | PASS |
+| 4 | `PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers python -u scripts/uat08_probe.py` (spawns real `uvicorn run:app` on port 8141, isolated `IT_DB_PATH=/tmp/uat08-issuetrack.db`; throwaway 500 app on port 8142) | UAT-08 all checks pass | `UAT-08: 39/39 checks passed` → `evidence/uat-08-results.json` | PASS |
+| 5 | Regression: Slice 1–4 suites | all 159 still pass | 159/159 pass inside the 170-test run | PASS |
+
+No `pytest.mark.skip` / `pytest.mark.xfail` / `pytest.skip` / `pytest.xfail` exists in `tests/` (grep returned 0 matches).
+
+## 1. flake8 evidence
+
+```
+$ flake8 --select=E9,F63,F7,F82 app tests scripts run.py
+0
+exit code: 0
+```
+
+## 2. pytest evidence
+
+```
+$ python -B -m pytest -q
+........................................................................ [ 42%]
+........................................................................ [ 84%]
+..........................                                               [100%]
+170 passed in 162.00s (0:02:41)
+```
+
+Slice 5 tests (`tests/test_static_ui.py`, 11 tests):
+
+| Test | What it proves |
+|---|---|
+| `test_get_root_serves_html_shell` | `GET /` → `200 text/html; charset=utf-8` referencing the bundle. |
+| `test_static_bundle_assets_are_served` | `/static/app.js` and `/static/styles.css` → `200`. |
+| `test_api_routes_remain_reachable` | `/api/health` still `200 {"status":"ok"}` with static mounted. |
+| `test_unknown_paths_keep_json_error_envelope` | Unknown non-API path, missing static asset, and wrong verb all return the JSON error envelope (`404`/`405`). |
+| `test_index_has_accessible_labels_and_unique_ids` | `lang=en`, viewport meta, unique ids, every input/select/textarea has a `<label for>`. |
+| `test_index_references_bundle_and_primary_flow_hooks` | Required `data-testid` hooks for the primary flows exist. |
+| `test_styles_have_focus_ring_and_responsive_breakpoints` | `:focus-visible`, `outline:`, `@media`, `overflow-wrap`, balanced braces. |
+| `test_app_js_uses_safe_dom_only` | No `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`/`eval(`; uses `textContent` + `createElement`. |
+| `test_app_js_calls_expected_api_paths` | Calls the existing REST endpoints (auth, workspaces, projects, issues, comments). |
+| `test_primary_ui_journey_end_to_end` | register → login → workspace → project → issue → PATCH status/priority → comment. |
+| `test_script_payload_is_stored_as_inert_text` | A `<script>` payload in a title is stored/returned as inert text. |
+
+## 3. bandit evidence
+
+```
+$ bandit -r app/ -ll
+Test results:
+        No issues identified.
+exit code: 0
+```
+
+## 4. UAT-08 probe evidence
+
+```
+$ PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers python -u scripts/uat08_probe.py
+[PASS] health 200 {"status":"ok"}
+[PASS] GET / serves HTML shell 200
+[PASS] static bundle served 200/200
+[PASS] 400 malformed JSON envelope
+[PASS] 422 validation envelope
+[PASS] 404 unknown API envelope
+[PASS] 405 wrong verb envelope
+[PASS] 404 unknown non-API path stays JSON
+[PASS] 500 generic envelope only
+[PASS] 1280x720: no horizontal overflow on load
+[PASS] 1280x720: login error state shown
+[PASS] 1280x720: API error envelope mapped in UI
+[PASS] 1280x720: register success state
+[PASS] 1280x720: login + empty workspace state
+[PASS] 1280x720: workspace created
+[PASS] 1280x720: workspace selected + empty project state
+[PASS] 1280x720: project created
+[PASS] 1280x720: issue created + listed
+[PASS] 1280x720: issue detail shown
+[PASS] 1280x720: issue updated (status/priority as text)
+[PASS] 1280x720: comment added
+[PASS] 1280x720: visible focus ring solid
+[PASS] 1280x720: XSS payload rendered as inert text
+[PASS] 1280x720: no horizontal overflow after full flow
+[PASS] 375px: no horizontal overflow on load
+[PASS] 375px: login error state shown
+[PASS] 375px: API error envelope mapped in UI
+[PASS] 375px: register success state
+[PASS] 375px: login + empty workspace state
+[PASS] 375px: workspace created
+[PASS] 375px: workspace selected + empty project state
+[PASS] 375px: project created
+[PASS] 375px: issue created + listed
+[PASS] 375px: issue detail shown
+[PASS] 375px: issue updated (status/priority as text)
+[PASS] 375px: comment added
+[PASS] 375px: visible focus ring solid
+[PASS] 375px: XSS payload rendered as inert text
+[PASS] 375px: no horizontal overflow after full flow
+
+UAT-08: 39/39 checks passed -> evidence/uat-08-results.json
+```
+
+## 5. Notes
+
+- The browser legs are keyboard-only: every interaction uses `Tab` to reach the
+  control and `Enter`/`ArrowDown` to activate it (no mouse clicks).
+- The 500-masking leg boots a throwaway app whose route raises
+  `RuntimeError("secret SQL: SELECT password_hash")` and asserts the response
+  is exactly `{"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}`.
+- Playwright is not pinned in `requirements.txt`; the probe degrades gracefully
+  (API legs still run) if Playwright is unavailable.
+
+---
+
+# Appendix — TEST-EXECUTION-REPORT.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
 
 **Date:** 2026-12-27 · **Python:** 3.12.16 · **OS:** Linux (container)
 **Branch:** `feature/slice-4-issues-domain` (off `main` @ `09db5db`)

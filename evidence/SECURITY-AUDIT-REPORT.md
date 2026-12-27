@@ -1,4 +1,50 @@
-# SECURITY-AUDIT-REPORT.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+# SECURITY-AUDIT-REPORT.md — Slice 5 (Issue #9: static browser UI, AC-7.3, UAT-08 closure)
+
+**Date:** 2026-12-27 · **Scope:** `app/` + `static/` (`index.html`, `app.js`, `styles.css`) + `tests/test_static_ui.py` + `scripts/uat08_probe.py` · **Branch:** `feature/slice-5-static-ui`
+
+## 1. Static analysis — bandit
+
+```
+$ bandit -r app/ -ll
+Test results:
+        No issues identified.
+exit code: 0
+```
+
+No `#nosec` suppressions exist in the codebase. The static mount in
+`app/main.py` serves only `static/` via Starlette `StaticFiles` and a single
+`FileResponse` for `GET /`; no user-controlled path is interpolated into a
+filesystem path.
+
+## 2. Test-gate evidence for the Slice-5 security requirements
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| SEC-021 | XSS-safe rendering in browser: `textContent`/escaping only, no unsafe `innerHTML` with user-controlled strings | `tests/test_static_ui.py::test_app_js_uses_safe_dom_only` (static audit forbidding `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`/`eval(`), `::test_script_payload_is_stored_as_inert_text`; UAT-08 browser leg "XSS payload rendered as inert text" (a `<script>` title renders as text, `window.__xss` stays undefined, only one `<script>` element exists) |
+| AC-7.1 / AC-7.2 | Error envelope only on 400/404/405/422/500; no stack traces or secrets | `tests/test_static_ui.py::test_unknown_paths_keep_json_error_envelope`; UAT-08 API legs (400/422/404/405/500) and browser leg "API error envelope mapped in UI" (no `Traceback` in the rendered error) |
+| SEC-024 | No stack trace / SQL / secret leakage in error responses | UAT-08 500 leg: a route raising `RuntimeError("secret SQL: SELECT password_hash")` returns exactly `{"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}` |
+
+## 3. Manual review findings (Slice 5)
+
+1. **Safe DOM only (SEC-021).** `static/app.js` builds every node with
+   `document.createElement` and assigns user-controlled strings via
+   `textContent`; there is no HTML-string injection API anywhere in the file.
+   The static audit test fails the build if any such API is introduced.
+2. **Token handling.** The bearer token is stored in `localStorage` and sent
+   only in the `Authorization` header to same-origin `/api/*` requests; the UI
+   never renders the token into the DOM.
+3. **Error mapping.** `formatApiError()` reads `error.code` / `error.message`
+   from the JSON envelope and falls back to a generic message; it never
+   displays raw response bodies or stack traces.
+4. **Static mount scope.** Only `/` and `/static/*` are UI-facing; every other
+   path (including unknown non-API paths) still returns the JSON error
+   envelope, so JSON clients are unaffected.
+5. **No new dependencies.** `requirements.txt` is unchanged; the UI is the
+   plain static trio (no SPA toolchain, no CDN scripts).
+
+---
+
+# Appendix — SECURITY-AUDIT-REPORT.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
 
 **Date:** 2026-12-27 · **Scope:** `app/` (2173 LOC scanned; 2724 total) + `tests/test_issues_slice4.py` + `scripts/uat0{5,6,7}_probe.py` + `requirements.txt` · **Branch:** `feature/slice-4-issues-domain`
 

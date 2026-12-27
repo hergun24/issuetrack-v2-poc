@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IssueTrack Lite</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="app-header">
+    <h1>IssueTrack Lite</h1>
+    <div id="session-bar" class="session-bar" hidden>
+      <span id="session-user"></span>
+      <button type="button" id="logout-button" data-testid="logout-button">Log out</button>
+    </div>
+  </header>
+
+  <main id="main" class="app-main">
+    <section id="auth-section" aria-labelledby="auth-heading">
+      <h2 id="auth-heading">Sign in or create an account</h2>
+      <p class="muted">Use <strong>Log in</strong> for an existing account, or fill in a display name and choose <strong>Register</strong> to create one.</p>
+      <p id="auth-status" class="status" role="status" aria-live="polite" data-testid="auth-status"></p>
+      <p id="auth-error" class="error" role="alert" hidden data-testid="auth-error"></p>
+      <form id="auth-form" novalidate data-testid="auth-form">
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" name="email" type="email" autocomplete="username" required data-testid="auth-email">
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required data-testid="auth-password">
+        </div>
+        <div class="field">
+          <label for="auth-display-name">Display name</label>
+          <input id="auth-display-name" name="display_name" type="text" autocomplete="name" data-testid="auth-display-name">
+        </div>
+        <div class="button-row">
+          <button type="submit" id="login-button" data-testid="login-button">Log in</button>
+          <button type="button" id="register-button" data-testid="register-button">Register</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="workspace-section" aria-labelledby="workspace-heading" hidden>
+      <h2 id="workspace-heading">Workspaces</h2>
+      <p id="workspace-status" class="status" role="status" aria-live="polite" data-testid="workspace-status"></p>
+      <p id="workspace-error" class="error" role="alert" hidden data-testid="workspace-error"></p>
+      <ul id="workspace-list" class="card-list" data-testid="workspace-list"></ul>
+      <form id="workspace-form" class="inline-form" novalidate data-testid="workspace-form">
+        <div class="field">
+          <label for="workspace-name">Workspace name</label>
+          <input id="workspace-name" name="name" type="text" required data-testid="workspace-name">
+        </div>
+        <button type="submit" id="create-workspace-button" data-testid="create-workspace-button">Create workspace</button>
+      </form>
+    </section>
+
+    <section id="active-workspace-section" aria-labelledby="active-workspace-heading" hidden>
+      <h2 id="active-workspace-heading" tabindex="-1">Active workspace</h2>
+      <p id="active-workspace-info" class="muted" data-testid="active-workspace-info"></p>
+      <p id="active-workspace-status" class="status" role="status" aria-live="polite" data-testid="active-workspace-status"></p>
+      <p id="active-workspace-error" class="error" role="alert" hidden data-testid="active-workspace-error"></p>
+
+      <section id="projects-section" aria-labelledby="projects-heading">
+        <h3 id="projects-heading">Projects</h3>
+        <p id="projects-status" class="status" role="status" aria-live="polite" data-testid="projects-status"></p>
+        <p id="projects-error" class="error" role="alert" hidden data-testid="projects-error"></p>
+        <ul id="project-list" class="card-list" data-testid="project-list"></ul>
+        <form id="project-form" class="inline-form" novalidate data-testid="project-form">
+          <div class="field">
+            <label for="project-name">Project name</label>
+            <input id="project-name" name="name" type="text" required data-testid="project-name">
+          </div>
+          <div class="field">
+            <label for="project-description">Project description (optional)</label>
+            <input id="project-description" name="description" type="text" data-testid="project-description">
+          </div>
+          <button type="submit" id="create-project-button" data-testid="create-project-button">Create project</button>
+        </form>
+      </section>
+
+      <section id="issues-section" aria-labelledby="issues-heading">
+        <h3 id="issues-heading">Issues</h3>
+        <p id="issues-status" class="status" role="status" aria-live="polite" data-testid="issues-status"></p>
+        <p id="issues-error" class="error" role="alert" hidden data-testid="issues-error"></p>
+        <form id="issue-form" class="inline-form" novalidate data-testid="issue-form">
+          <div class="field">
+            <label for="issue-project">Project</label>
+            <select id="issue-project" name="project_id" required data-testid="issue-project"></select>
+          </div>
+          <div class="field">
+            <label for="issue-title">Issue title</label>
+            <input id="issue-title" name="title" type="text" required data-testid="issue-title">
+          </div>
+          <div class="field">
+            <label for="issue-description">Issue description (optional)</label>
+            <input id="issue-description" name="description" type="text" data-testid="issue-description">
+          </div>
+          <div class="field">
+            <label for="issue-due-date">Due date (optional)</label>
+            <input id="issue-due-date" name="due_date" type="date" data-testid="issue-due-date">
+          </div>
+          <div class="field">
+            <label for="issue-assignee">Assignee (optional)</label>
+            <select id="issue-assignee" name="assignee_id" data-testid="issue-assignee"></select>
+          </div>
+          <button type="submit" id="create-issue-button" data-testid="create-issue-button">Create issue</button>
+        </form>
+        <p class="muted">New issues start with type <strong>BUG</strong>, status <strong>OPEN</strong>, priority <strong>MEDIUM</strong>, no assignee, and no due date unless you choose them.</p>
+        <ul id="issue-list" class="card-list" data-testid="issue-list"></ul>
+      </section>
+
+      <section id="issue-detail-section" aria-labelledby="issue-detail-heading" hidden>
+        <h3 id="issue-detail-heading" tabindex="-1" data-testid="issue-detail-heading">Issue detail</h3>
+        <p id="issue-detail-status" class="status" role="status" aria-live="polite" data-testid="issue-detail-status"></p>
+        <p id="issue-detail-error" class="error" role="alert" hidden data-testid="issue-detail-error"></p>
+        <div id="issue-detail" data-testid="issue-detail"></div>
+        <form id="issue-update-form" class="inline-form" novalidate data-testid="issue-update-form">
+          <div class="field">
+            <label for="issue-status">Status</label>
+            <select id="issue-status" name="status" data-testid="issue-status">
+              <option value="OPEN">OPEN</option>
+              <option value="IN_PROGRESS">IN_PROGRESS</option>
+              <option value="RESOLVED">RESOLVED</option>
+              <option value="CLOSED">CLOSED</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="issue-priority">Priority</label>
+            <select id="issue-priority" name="priority" data-testid="issue-priority">
+              <option value="LOW">LOW</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HIGH">HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+          </div>
+          <button type="submit" id="update-issue-button" data-testid="update-issue-button">Update issue</button>
+        </form>
+
+        <section id="comments-section" aria-labelledby="comments-heading">
+          <h4 id="comments-heading">Comments</h4>
+          <p id="comments-status" class="status" role="status" aria-live="polite" data-testid="comments-status"></p>
+          <p id="comments-error" class="error" role="alert" hidden data-testid="comments-error"></p>
+          <ul id="comment-list" class="card-list" data-testid="comment-list"></ul>
+          <form id="comment-form" novalidate data-testid="comment-form">
+            <div class="field">
+              <label for="comment-body">Comment</label>
+              <textarea id="comment-body" name="body" rows="3" required data-testid="comment-body"></textarea>
+            </div>
+            <button type="submit" id="add-comment-button" data-testid="add-comment-button">Add comment</button>
+          </form>
+        </section>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

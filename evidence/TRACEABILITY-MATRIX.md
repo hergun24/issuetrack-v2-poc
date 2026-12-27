@@ -1,4 +1,51 @@
-# TRACEABILITY-MATRIX.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+# TRACEABILITY-MATRIX.md — Slice 5 (Issue #9: static browser UI, AC-7.3, UAT-08 closure)
+
+**Spec sources (never modified):** `01-AGENT-INPUT/02-REQUIREMENTS-AND-AC.md`,
+`01-AGENT-INPUT/03-SECURITY-AND-NFR.md`, `01-AGENT-INPUT/04-TECHNICAL-CONSTRAINTS.md`,
+`01-AGENT-INPUT/06-API-CONTRACT-REFERENCE.md`, `01-AGENT-INPUT/UAT-SCENARIOS.md`.
+
+Status legend: **DONE** = implemented and verified in this PR; **LATER** = belongs to a later slice.
+
+## Acceptance Criteria — Slice 5 (Issue #9)
+
+| AC | Requirement (short) | Implementation | Automated proof | Manual/UAT proof | Status |
+|---|---|---|---|---|---|
+| **AC-7.3** | Responsive layout and keyboard-accessible primary workflows (FR-062): semantic HTML shell, accessible labels, operable at 375px and 1280px without horizontal overflow; safe DOM (`textContent`, no unsafe `innerHTML`); visible focus indicators; status/priority as text; loading/empty/success/error states; `GET /` serves the UI with `/api/*` unchanged | `static/index.html` (semantic landmarks, `<label for>` on every control, unique ids, `data-testid` hooks), `static/styles.css` (`:focus-visible` outline, `@media` breakpoints, `overflow-wrap: anywhere`, text status/priority), `static/app.js` (`textContent`/`createElement` only, `api()` bearer-token client, `formatApiError()` maps `{"error":{code,message}}`), `app/main.py` (`STATIC_DIR`, `app.mount("/static", StaticFiles(...))`, `GET /` → `FileResponse(index.html)`) | `tests/test_static_ui.py` (11 tests: root HTML shell, bundle assets, API reachability, unknown-path JSON envelope, accessible labels/unique ids, flow hooks, focus ring + responsive CSS, safe-DOM audit, expected API paths, end-to-end primary journey, inert script payload) | UAT-08 live probe: 39/39 checks (`evidence/uat-08-results.json`) — API legs + Playwright Chromium at 1280×720 and 375px, keyboard-only login → workspace → project → issue create/update → comment, focus ring, XSS payload inert, no horizontal overflow | **DONE** |
+| **AC-7.1** (reaffirmed) | Enum/date validation and error envelope on all error paths | unchanged from Slices 1–4 (`app/errors.py`, `app/validation.py`) | `tests/test_validation_envelope.py`, `tests/test_static_ui.py::test_unknown_paths_keep_json_error_envelope` | UAT-08 API legs: 400 malformed JSON, 422 validation, 404 unknown API, 405 wrong verb, 500 generic envelope only | **DONE** |
+| **AC-7.2** (reaffirmed) | `403`/`404`/`409`/`422` envelopes; no stack traces or secrets | unchanged (`app/errors.py`); UI maps `{"error":{code,message}}` without leaking internals | `tests/test_static_ui.py::test_unknown_paths_keep_json_error_envelope` | UAT-08 API legs + browser error-state leg (`AUTHENTICATION_FAILED` shown, no `Traceback`) | **DONE** |
+
+## Security & NFR — Slice-5 scope
+
+| ID | Requirement | Implementation / evidence | Proof | Status |
+|---|---|---|---|---|
+| SEC-021 | XSS-safe rendering in browser: `textContent`/escaping only, no unsafe `innerHTML` with user-controlled strings | `static/app.js` uses `document.createElement` + `textContent` exclusively; no `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`/`eval` anywhere | `tests/test_static_ui.py::test_app_js_uses_safe_dom_only`, `::test_script_payload_is_stored_as_inert_text`; UAT-08 browser leg "XSS payload rendered as inert text" | **DONE** |
+| NFR-001 | Responsive layout at 375px and 1280px without horizontal overflow | `static/styles.css` (`@media` breakpoints, `overflow-wrap: anywhere`, fluid widths) | UAT-08 browser legs at 1280×720 and 375px (`scrollWidth <= innerWidth` on load and after full flow) | **DONE** |
+| NFR-002 | Clear loading / empty / success / error states per workflow | `static/app.js` `setStatus`/`setError`/`makeEmpty` per section; `formatApiError` maps the API envelope | `tests/test_static_ui.py::test_primary_ui_journey_end_to_end`; UAT-08 browser legs (empty workspace/project states, login error state, API error envelope mapped) | **DONE** |
+| NFR-003 | Keyboard-operable primary workflows with visible focus ring and accessible form labels | semantic `<label for>` on every input/select/textarea; native buttons/selects; `:focus-visible` outline in `static/styles.css` | `tests/test_static_ui.py::test_index_has_accessible_labels_and_unique_ids`, `::test_styles_have_focus_ring_and_responsive_breakpoints`; UAT-08 keyboard-only flow (Tab/Enter) at both viewports | **DONE** |
+| NFR-007 | 100% suite pass | `tests/` | 170/170 in 162.00 s, 0 skipped/xfail | **DONE** |
+
+## Out-of-scope ACs (later slices)
+
+| AC group | Slice | Status |
+|---|---|---|
+| NFR-004 (benchmark dataset / performance certification) | post-MVP | **LATER** (explicitly out of scope for Issue #9) |
+
+## UAT scenario → status
+
+| Scenario | Scope | Status |
+|---|---|---|
+| UAT-01 (auth/profile) | Slice 1 | **PASS** — Slice 1 appendix |
+| UAT-02 (workspaces, isolation, directory) | Slice 2 | **PASS** — Slice 2 appendix |
+| UAT-03 (role changes, revocation, last-admin, AC-2.8 auto-unassign) | Slice 2 + Slice 4 | **PASS** — Slice 2 appendix + UAT-05 live step 6 |
+| UAT-04 (projects lifecycle, archive read-only, dashboard exclusion) | Slice 3 | **PASS** — Slice 3 appendix |
+| UAT-05 (issue CRUD, defaults, assignee validation, 16 transitions, deletion, AC-2.8) | Slice 4 | **PASS** — 31/31 checks (`evidence/uat-05-results.json`) |
+| UAT-06 (immutable comments, append-only 16-action activity feed) | Slice 4 | **PASS** — 35/35 checks (`evidence/uat-06-results.json`) |
+| UAT-07 (dashboard aggregation, UTC overdue consistency) | Slice 4 | **PASS** — 13/13 checks (`evidence/uat-07-results.json`) |
+| UAT-08 (health, error envelope safety, responsive/keyboard UI) | **Slice 5 (this PR)** | **PASS** — live `uvicorn run:app`, 39/39 checks (`evidence/uat-08-results.json`): API legs + Playwright Chromium 1280×720 & 375px keyboard-only flow |
+
+---
+
+# Appendix — TRACEABILITY-MATRIX.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
 
 **Spec sources (never modified):** `01-AGENT-INPUT/02-REQUIREMENTS-AND-AC.md`,
 `01-AGENT-INPUT/03-SECURITY-AND-NFR.md`, `01-AGENT-INPUT/06-API-CONTRACT-REFERENCE.md`,

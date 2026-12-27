@@ -1,0 +1,352 @@
+/* IssueTrack Lite — lightweight responsive UI (AC-7.3, NFR-001..003). */
+
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --text: #1b2430;
+  --muted: #4a5568;
+  --border: #cbd5e0;
+  --accent: #1d4ed8;
+  --accent-contrast: #ffffff;
+  --focus: #b45309;
+  --error-bg: #fde8e8;
+  --error-text: #8a1c1c;
+  --status-bg: #e8f0fe;
+  --status-text: #1e3a8a;
+  --radius: 6px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  margin: 0 0 0.5rem;
+}
+
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+h4 { font-size: 1rem; }
+
+p { margin: 0 0 0.75rem; }
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Skip link: visible on keyboard focus. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  padding: 0.5rem 0.75rem;
+  z-index: 10;
+}
+
+.skip-link:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-header h1 {
+  margin: 0;
+}
+
+.session-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.session-bar span {
+  overflow-wrap: anywhere;
+}
+
+.app-main {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+  min-width: 0;
+}
+
+section section {
+  border: 1px solid var(--border);
+  margin-top: 1rem;
+}
+
+/* Forms: single column on mobile, wrapping rows on desktop. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  min-width: 0;
+}
+
+label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  max-width: 100%;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+textarea {
+  resize: vertical;
+}
+
+button {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  cursor: pointer;
+}
+
+button:hover {
+  filter: brightness(1.08);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Visible focus indicator for every interactive control (NFR-003). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+@media (min-width: 720px) {
+  .inline-form {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+
+  .inline-form .field {
+    flex: 1 1 180px;
+    margin-bottom: 0;
+  }
+
+  .inline-form button {
+    flex: 0 0 auto;
+  }
+}
+
+/* Status and error messages: text + role, never color-only. */
+.status {
+  min-height: 1.25rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius);
+  background: var(--status-bg);
+  color: var(--status-text);
+  font-size: 0.9rem;
+}
+
+.status:empty {
+  display: none;
+}
+
+.error {
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid var(--error-text);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.card-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.75rem;
+  background: var(--surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-title {
+  font-weight: 700;
+  margin: 0 0 0.25rem;
+}
+
+.card-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.15rem 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.card-actions {
+  margin-top: 0.4rem;
+}
+
+.empty-state {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+@media (min-width: 720px) {
+  .detail-grid {
+    grid-template-columns: max-content 1fr;
+  }
+}
+
+.detail-grid dt {
+  font-weight: 600;
+}
+
+.detail-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .app-main {
+    padding: 0.5rem;
+  }
+
+  section {
+    padding: 0.75rem;
+  }
+
+  .app-header {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+.link-button {
+  display: inline-block;
+  width: auto;
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.link-button:hover {
+  background: var(--status-bg);
+  filter: none;
+}
+
+.card-title-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent, #1d4ed8);
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
