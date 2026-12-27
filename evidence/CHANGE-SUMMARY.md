@@ -1,4 +1,64 @@
-# CHANGE-SUMMARY.md — Slice 4: full issues domain, AC-2.8, comments & dashboard parity (Issue #7)
+# CHANGE-SUMMARY.md — Slice 5: static browser UI, AC-7.3, UAT-08 closure (Issue #9)
+
+**Issue:** #9 · **Branch:** `feature/slice-5-static-ui` (off `main` @ `ee70216`)
+**Date:** 2026-12-27
+
+## What this PR delivers
+
+The final MVP surface — the lightweight browser UI mandated by
+`04-TECHNICAL-CONSTRAINTS.md` and AC-7.3, plus UAT-08 closure:
+
+- **AC-7.3** — `static/index.html` (semantic shell, accessible `<label for>`
+  on every control, unique ids, `data-testid` hooks), `static/styles.css`
+  (`:focus-visible` outline, `@media` breakpoints, `overflow-wrap: anywhere`,
+  status/priority rendered as text), `static/app.js` (bearer-token REST client,
+  safe DOM only — `textContent`/`createElement`, no `innerHTML`; loading /
+  empty / success / error states; maps `{"error":{code,message}}` without
+  leaking stack traces).
+- **Primary workflows** — login (register if needed, persist token), workspace
+  selection, project creation, issue create/update (status + priority as
+  text), comment add/list — all keyboard-operable (Tab/Shift+Tab/Enter/Space)
+  at 375px and 1280px with no horizontal overflow.
+- **Backend wiring** — `app/main.py` mounts `static/` at `/static` and serves
+  `GET /` → `static/index.html`; `/api/*` routes are unchanged and unknown
+  non-API paths still return the JSON `404 NOT_FOUND` envelope.
+- **UAT-08** — `scripts/uat08_probe.py` runs the API legs (health 200; 400 /
+  422 / 404 / 405 / 500 envelope-only, including a throwaway app that raises
+  to prove the generic 500 handler masks internals) and Playwright Chromium
+  browser legs at 1280×720 and 375px (keyboard-only full flow, focus ring,
+  XSS payload inert, no horizontal overflow) → `evidence/uat-08-results.json`.
+
+## New files
+
+| File | Purpose |
+|---|---|
+| `static/index.html` | Semantic HTML shell with accessible labels and `data-testid` hooks for the primary workflows. |
+| `static/styles.css` | Responsive layout (375px/1280px), visible focus indicators, text status/priority, no horizontal overflow. |
+| `static/app.js` | Safe-DOM REST client (bearer token) implementing login, workspace, project, issue, and comment flows with loading/empty/success/error states. |
+| `tests/test_static_ui.py` | 11 tests: static route + bundle, API reachability, unknown-path JSON envelope, accessible labels/unique ids, flow hooks, focus ring + responsive CSS, safe-DOM audit, expected API paths, end-to-end primary journey, inert script payload. |
+| `scripts/uat08_probe.py` | Reproducible live UAT-08 probe (spawns `uvicorn run:app` on port 8141, isolated DB, Playwright browser legs, writes `evidence/uat-08-results.json`). |
+| `evidence/uat-08-results.json` | UAT-08 probe output (39/39 checks passed). |
+
+## Modified files
+
+| File | Change |
+|---|---|
+| `app/main.py` | Added `STATIC_DIR`, `app.mount("/static", StaticFiles(...))`, and `GET /` → `FileResponse(index.html)`; `/api/*` and unknown-path handlers unchanged. |
+| `evidence/TRACEABILITY-MATRIX.md` | AC-7.3 marked **DONE**; UAT-08 marked **PASS**; Slice 4 content moved to appendix. |
+| `evidence/KNOWN-LIMITATIONS.md` | Slice 4 UI deferral reconciled **CLOSED**; Slice 5 trade-offs recorded. |
+| `evidence/TEST-EXECUTION-REPORT.md` | Slice 5 gate results (170 passed, flake8, bandit, UAT-08 probe). |
+| `evidence/SECURITY-AUDIT-REPORT.md` | SEC-021 safe-DOM audit and Slice 5 bandit/flake8 evidence. |
+
+## Regression
+
+- `python -B -m pytest -q` → **170 passed** (159 Slice 1–4 baseline + 11 new), 0 failed, 0 skipped/xfail.
+- `flake8 --select=E9,F63,F7,F82 app tests scripts run.py` → 0.
+- `bandit -r app/ -ll` → no issues identified.
+- `scripts/uat08_probe.py` → 39/39 checks passed.
+
+---
+
+# Appendix — CHANGE-SUMMARY.md — Slice 4: full issues domain, AC-2.8, comments & dashboard parity (Issue #7)
 
 **Issue:** #7 · **Branch:** `feature/slice-4-issues-domain` (off `main` @ `09db5db`)
 **Date:** 2026-12-27

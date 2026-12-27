@@ -1,4 +1,36 @@
-# KNOWN-LIMITATIONS.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+# KNOWN-LIMITATIONS.md — Slice 5 (Issue #9: static browser UI, AC-7.3, UAT-08 closure)
+
+Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #9 AC; they are scoped-out features or POC-scale simplifications recorded for later work.
+
+## Reconciliation of Slice 4 limitations (closed in this PR)
+
+| Slice 4 limitation | Status in Slice 5 |
+|---|---|
+| **Static browser UI (AC-7.3, UAT-08)** deferred — "not in this slice; the orchestrator Playwright suite may `test.skip` UI until `static/` ships" | **CLOSED** — `static/index.html`, `static/app.js`, `static/styles.css` ship and are mounted by FastAPI (`GET /` → `index.html`, `/static/*` assets). AC-7.3 primary workflows (login, workspace selection, project creation, issue create/update, comment) are keyboard-operable at 375px and 1280px with visible focus rings, accessible labels, text status/priority, and loading/empty/success/error states. Proven by `tests/test_static_ui.py` (11 tests) and UAT-08 live probe 39/39 (`evidence/uat-08-results.json`). |
+
+## Functional scope (explicitly out of scope for Issue #9)
+
+- **NFR-004 benchmark dataset / performance certification** — not in this slice.
+- **Heavy SPA toolchain (Vite/Webpack)** — deliberately not used; the UI is the plain static trio per `04-TECHNICAL-CONSTRAINTS.md`.
+- **New REST endpoints or contract changes** — none; `/api/*` is unchanged.
+
+## Technical trade-offs (accepted for POC scale)
+
+| # | Limitation | Why accepted | Follow-up |
+|---|---|---|---|
+| 1 | The UI is a single-page static shell with no client-side router; all state lives in memory plus the bearer token in `localStorage`. | AC-7.3 requires the primary workflows, not deep-linkable URLs. | Add hash routing if deep links are ever required. |
+| 2 | The session token is persisted in `localStorage` (per the issue's "persist session token client-side per existing auth contract"). | The auth contract is an opaque bearer token; no cookie/session store exists. | Move to an HttpOnly cookie if the contract gains one. |
+| 3 | The UI does not expose every API capability (e.g. member management, activity feed, dashboard, issue delete, filters/pagination). | AC-7.3 enumerates the primary workflows only; the API remains the full surface. | Add UI panels if a later slice requires them. |
+| 4 | Playwright is **not** added to `requirements.txt`; browser proof is produced by `scripts/uat08_probe.py` (which degrades gracefully if Playwright is unavailable) rather than a pinned pytest browser suite. | The issue allows either pinned Playwright or a probe script; keeping `requirements.txt` unchanged avoids re-pinning the whole stack. | Pin Playwright in `requirements.txt` if browser tests must run in CI. |
+| 5 | Unknown non-API paths return the JSON `404 NOT_FOUND` envelope (no SPA fallback to `index.html`). | The issue requires that unknown non-API paths "should not break JSON clients"; a JSON envelope is the safest behaviour and keeps `/api/*` semantics uniform. | Add a document-navigation-only fallback if a client-side router is introduced. |
+
+## Environmental note
+
+- All Slice 5 gate results were produced with the same pinned set as Slices 1–4 (`requirements.txt` unchanged). The live UAT-08 probe ran a real `uvicorn run:app` on port 8141 against an isolated `IT_DB_PATH=/tmp/uat08-issuetrack.db`, plus a second throwaway app on port 8142 to exercise the generic `500` handler. Browser legs used Playwright Chromium (1.55.0, browsers at `/opt/playwright-browsers`) at 1280×720 and 375×720.
+
+---
+
+# Appendix — KNOWN-LIMITATIONS.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
 
 Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #7 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
 

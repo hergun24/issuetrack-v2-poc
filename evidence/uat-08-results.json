@@ -1,0 +1,203 @@
+{
+  "scenario": "UAT-08",
+  "total": 39,
+  "passed": 39,
+  "failed": 0,
+  "results": [
+    {
+      "check": "health 200",
+      "pass": true,
+      "detail": "{\"status\":\"ok\"}"
+    },
+    {
+      "check": "GET / serves HTML shell",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "static bundle served",
+      "pass": true,
+      "detail": "200/200"
+    },
+    {
+      "check": "400 malformed JSON envelope",
+      "pass": true,
+      "detail": "{\"error\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"Malformed JSON in request body\"}}"
+    },
+    {
+      "check": "422 validation envelope",
+      "pass": true,
+      "detail": "{\"error\":{\"code\":\"VALIDATION_ERROR\",\"message\":\"Request validation failed\",\"details\":[{\"field\":\"email\",\"reason\":\"must be "
+    },
+    {
+      "check": "404 unknown API envelope",
+      "pass": true,
+      "detail": "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Resource not found\"}}"
+    },
+    {
+      "check": "405 wrong verb envelope",
+      "pass": true,
+      "detail": "{\"error\":{\"code\":\"METHOD_NOT_ALLOWED\",\"message\":\"Method not allowed\"}}"
+    },
+    {
+      "check": "404 unknown non-API path stays JSON",
+      "pass": true,
+      "detail": "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Resource not found\"}}"
+    },
+    {
+      "check": "500 generic envelope only",
+      "pass": true,
+      "detail": "{\"error\":{\"code\":\"INTERNAL_ERROR\",\"message\":\"Internal server error\"}}"
+    },
+    {
+      "check": "1280x720: no horizontal overflow on load",
+      "pass": true,
+      "detail": 1280
+    },
+    {
+      "check": "1280x720: login error state shown",
+      "pass": true,
+      "detail": "Email and password are required."
+    },
+    {
+      "check": "1280x720: API error envelope mapped in UI",
+      "pass": true,
+      "detail": "AUTHENTICATION_FAILED: Invalid email or password"
+    },
+    {
+      "check": "1280x720: register success state",
+      "pass": true,
+      "detail": "uat08-1280x720-1798415114733@example.com"
+    },
+    {
+      "check": "1280x720: login + empty workspace state",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: workspace created",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: workspace selected + empty project state",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: project created",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: issue created + listed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: issue detail shown",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: issue updated (status/priority as text)",
+      "pass": true,
+      "detail": "Title\nUAT issue\nDescription\nnone\nType\nBUG\nStatus\nIN_PROGRESS\nPriority\nHIGH\nProject\nUAT Project\nAssignee\nUnassigned\nDue d"
+    },
+    {
+      "check": "1280x720: comment added",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: visible focus ring",
+      "pass": true,
+      "detail": "solid"
+    },
+    {
+      "check": "1280x720: XSS payload rendered as inert text",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "1280x720: no horizontal overflow after full flow",
+      "pass": true,
+      "detail": 1280
+    },
+    {
+      "check": "375px: no horizontal overflow on load",
+      "pass": true,
+      "detail": 375
+    },
+    {
+      "check": "375px: login error state shown",
+      "pass": true,
+      "detail": "Email and password are required."
+    },
+    {
+      "check": "375px: API error envelope mapped in UI",
+      "pass": true,
+      "detail": "AUTHENTICATION_FAILED: Invalid email or password"
+    },
+    {
+      "check": "375px: register success state",
+      "pass": true,
+      "detail": "uat08-375px-1798415119076@example.com"
+    },
+    {
+      "check": "375px: login + empty workspace state",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: workspace created",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: workspace selected + empty project state",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: project created",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: issue created + listed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: issue detail shown",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: issue updated (status/priority as text)",
+      "pass": true,
+      "detail": "Title\nUAT issue\nDescription\nnone\nType\nBUG\nStatus\nIN_PROGRESS\nPriority\nHIGH\nProject\nUAT Project\nAssignee\nUnassigned\nDue d"
+    },
+    {
+      "check": "375px: comment added",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: visible focus ring",
+      "pass": true,
+      "detail": "solid"
+    },
+    {
+      "check": "375px: XSS payload rendered as inert text",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "375px: no horizontal overflow after full flow",
+      "pass": true,
+      "detail": 375
+    }
+  ]
+}
