@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 
 from .. import db, deps, errors, validation
-from ..store import activity, users, workspaces
+from ..store import activity, issues, users, workspaces
 
 router = APIRouter(prefix="/api/workspaces", tags=["workspaces"])
 
@@ -169,10 +169,14 @@ def delete_member(
     request: Request,
     actor: sqlite3.Row = Depends(deps.require_workspace_admin),
 ) -> Response:
-    """Remove a member (AC-2.5, AC-2.9).
+    """Remove a member (AC-2.5, AC-2.8, AC-2.9).
 
     Removing the last remaining ADMIN -> `409 CONFLICT`. Removing a MEMBER
-    -> `204` and the removed user's next request resolves to `404`.
+    -> `204`, every non-deleted issue of this workspace assigned to the
+    removed user is unassigned (`assignee_id = null`), `MEMBER_REMOVED` plus
+    one `MEMBER_ISSUES_UNASSIGNED` per affected issue are recorded in the
+    same transaction, and the removed user's next request resolves to `404`.
+    Issues in other workspaces are untouched.
     """
     with db.write_transaction(_db_path(request)) as conn:
         _require_admin_in_tx(conn, wid, actor["user_id"])
@@ -186,4 +190,8 @@ def delete_member(
         activity.record(conn, workspace_id=wid, actor_id=actor["user_id"],
                         action="MEMBER_REMOVED", target_type="user",
                         target_id=userId)
+        for issue_id in issues.unassign_member_issues(conn, wid, userId):
+            activity.record(conn, workspace_id=wid, actor_id=actor["user_id"],
+                            action="MEMBER_ISSUES_UNASSIGNED",
+                            target_type="issue", target_id=issue_id)
     return Response(status_code=204)

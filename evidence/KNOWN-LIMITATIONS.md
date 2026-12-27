@@ -1,4 +1,43 @@
-# KNOWN-LIMITATIONS.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
+# KNOWN-LIMITATIONS.md — Slice 4 (Issue #7: full issues domain, AC-2.8, comments & dashboard parity)
+
+Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #7 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
+
+## Reconciliation of Slice 3 limitations (closed in this PR)
+
+| Slice 3 limitation | Status in Slice 4 |
+|---|---|
+| **AC-2.8** deferred (member removal only recorded `MEMBER_REMOVED`) | **CLOSED** — `DELETE /{wid}/members/{userId}` now unassigns every non-deleted issue of `{wid}` assigned to the removed user and records `MEMBER_REMOVED` + one `MEMBER_ISSUES_UNASSIGNED` per issue in the same transaction (`app/routers/workspaces.py::delete_member`, `app/store/issues.py::unassign_member_issues`). Proven by `test_ac28_*` and UAT-05 step 6. |
+| Limitation 1 — `GET /{wid}/issues/{iid}/comments` returned `200` + empty envelope for an unknown issue id | **CLOSED** — unknown, cross-workspace, or soft-deleted issue ids now return `404 NOT_FOUND` (AC-4.10, AC-5.1). The Slice 2 stub assertion `tests/test_workspaces.py::test_stub_routes_return_empty_envelopes_for_members` was reconciled to assert `404 NOT_FOUND` for the comments route (contract-demanded; no other assertion weakened). |
+| Limitation 2 — `PATCH /issues/{iid}` had no transition matrix / event-selection depth | **CLOSED** — all 16 ordered status pairs succeed (AC-4.8); event selection is `ISSUE_STATUS_CHANGED` / `ISSUE_ASSIGNED` / `ISSUE_UNASSIGNED` / `ISSUE_UPDATED` (AC-4.9); empty body is a no-op with no event. |
+| Slice 3 "Slice 4 full issues domain" deferral (filters, 16 transitions, comment pagination, deleted-issue 404) | **CLOSED** — `?status=`, `?priority=`, `?assignee_id=`, `?overdue=true\|false`, `page`/`page_size` filters (AC-4.7); comment pagination (AC-5.1); deleted-issue `404` on detail/comment create/comment list (AC-4.10). |
+| Slice 3 "AC-5.2/5.5 depth" deferral (complete 16-action matrix) | **CLOSED** — all 16 canonical actions are emitted and asserted (`test_ac52_activity_feed_newest_first_and_all_sixteen_actions`, UAT-06 2c/2d). |
+| Slice 3 "AC-6.x beyond AC-3.6" deferral | **CLOSED for AC-6.1..6.4** — exact `status_totals`/`priority_totals`, UTC overdue boundary, workspace isolation, and `?overdue=true` ↔ `overdue_issue_ids` parity are proven (`test_ac61_*`..`test_ac64_*`, UAT-07). |
+
+## Functional scope (explicitly out of scope for Issue #7)
+
+- **Static browser UI (AC-7.3, UAT-08)** — not in this slice; the orchestrator Playwright suite may `test.skip` UI until `static/` ships.
+- **Performance NFR beyond existing latency habits** — no new latency targets are asserted in this slice.
+
+## Technical trade-offs (accepted for POC scale)
+
+| # | Limitation | Why accepted | Follow-up |
+|---|---|---|---|
+| 1 | `GET /{wid}/issues` orders by `created_at ASC, rowid ASC`; the contract does not specify an issue-list ordering, so the order is deterministic but not configurable. | AC-4.7 only requires the exact matching subset and non-overlapping pages. | Add an ordering parameter only if the contract gains one. |
+| 2 | `overdue_issue_ids` are ordered by `id ASC` (deterministic, not chronological). | AC-6.2/6.4 require the set, not an order. | Implement ordering if the contract adds one. |
+| 3 | `?overdue=false` is the exact complement of the overdue predicate **within non-deleted issues of the workspace**; issues in archived projects are never overdue, so they appear under `overdue=false`. | Matches the AC-6.4 definition (overdue excludes archived projects) and keeps `overdue=true` ∪ `overdue=false` a partition of the workspace's non-deleted issues. | None — documented behaviour. |
+| 4 | `updated_at` is bumped by one second when two writes land in the same wall-clock second (`_advance_timestamp`), so `updated_at` can be up to 1 s ahead of the real clock under rapid successive writes. | `db.utc_now()` has second precision; AC-4.3 requires `updated_at` to advance, and sleeping would slow the suite. | Switch to millisecond precision if the contract ever requires it. |
+| 5 | `MEMBER_ISSUES_UNASSIGNED` is emitted only for **non-deleted** issues assigned to the removed member; soft-deleted issues are skipped. | A deleted issue is absent from every read surface (AC-4.10), so unassigning it would produce an event for an invisible target. | None — documented behaviour. |
+| 6 | `PATCH /{wid}/issues/{iid}` with an empty body returns `200` with the unchanged issue and emits no event. | AC-4.9 defines event selection for actual changes; an empty patch is a no-op. | None — documented behaviour. |
+| 7 | `COMMENT_BODY_MIN = 1` — a comment of a single whitespace character is rejected as empty after trim (`422`); a single non-whitespace character is valid. | Mirrors the `ISSUE_TITLE_MIN = 1` convention. | None — documented behaviour. |
+| 8 | Comments have no update/delete endpoints (immutable by construction); `PATCH`/`PUT`/`DELETE` on a comment path return `404`. | AC-5.1 requires immutability; the contract defines no comment mutation route. | None — documented behaviour. |
+
+## Environmental note
+
+- All Slice 4 gate results were produced with the same pinned set as Slices 1–3 (`requirements.txt` unchanged). The live UAT-05/06/07 probes each ran a real `uvicorn run:app` on ports 8138/8139/8140 against isolated `IT_DB_PATH` files (`/tmp/uat05-issuetrack.db`, `/tmp/uat06-issuetrack.db`, `/tmp/uat07-issuetrack.db`).
+
+---
+
+# Appendix — KNOWN-LIMITATIONS.md — Slice 3 (Issue #5: projects lifecycle, archive rules, dashboard)
 
 Transparent list of what this slice does **not** do, and accepted trade-offs. None of these weaken any Issue #5 AC; they are scoped-out features or POC-scale simplifications recorded for later slices.
 

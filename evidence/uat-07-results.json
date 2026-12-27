@@ -1,0 +1,156 @@
+{
+  "uat": "UAT-07",
+  "total": 13,
+  "passed": 13,
+  "failed": 0,
+  "checks": [
+    {
+      "check": "server boot /api/health",
+      "pass": true,
+      "detail": {
+        "status": "ok"
+      }
+    },
+    {
+      "check": "2a dashboard -> 200",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "check": "2b dashboard shape",
+      "pass": true,
+      "detail": {
+        "status_totals": {
+          "OPEN": 3,
+          "IN_PROGRESS": 2,
+          "RESOLVED": 1,
+          "CLOSED": 1
+        },
+        "priority_totals": {
+          "LOW": 2,
+          "MEDIUM": 2,
+          "HIGH": 2,
+          "CRITICAL": 1
+        },
+        "overdue_count": 2,
+        "overdue_issue_ids": [
+          "9b2c2f475a134838a293c2ad84152331",
+          "d52ba71300dc4c36b1f84640b1a18eef"
+        ]
+      }
+    },
+    {
+      "check": "2c status_totals exact",
+      "pass": true,
+      "detail": {
+        "OPEN": 3,
+        "IN_PROGRESS": 2,
+        "RESOLVED": 1,
+        "CLOSED": 1
+      }
+    },
+    {
+      "check": "2d priority_totals exact",
+      "pass": true,
+      "detail": {
+        "LOW": 2,
+        "MEDIUM": 2,
+        "HIGH": 2,
+        "CRITICAL": 1
+      }
+    },
+    {
+      "check": "2e overdue_count == 2 (yesterday + 5 days ago)",
+      "pass": true,
+      "detail": 2
+    },
+    {
+      "check": "2f overdue_issue_ids exact",
+      "pass": true,
+      "detail": [
+        "9b2c2f475a134838a293c2ad84152331",
+        "d52ba71300dc4c36b1f84640b1a18eef"
+      ]
+    },
+    {
+      "check": "2g today/null/RESOLVED/CLOSED/deleted/archived excluded",
+      "pass": true,
+      "detail": [
+        "9b2c2f475a134838a293c2ad84152331",
+        "d52ba71300dc4c36b1f84640b1a18eef"
+      ]
+    },
+    {
+      "check": "3a overdue filter matches dashboard ids",
+      "pass": true,
+      "detail": [
+        "9b2c2f475a134838a293c2ad84152331",
+        "d52ba71300dc4c36b1f84640b1a18eef"
+      ]
+    },
+    {
+      "check": "3b overdue true/false partition all issues",
+      "pass": true,
+      "detail": [
+        2,
+        6,
+        8
+      ]
+    },
+    {
+      "check": "4a workspace B dashboard isolated",
+      "pass": true,
+      "detail": {
+        "status_totals": {
+          "OPEN": 2,
+          "IN_PROGRESS": 0,
+          "RESOLVED": 0,
+          "CLOSED": 0
+        },
+        "priority_totals": {
+          "LOW": 0,
+          "MEDIUM": 2,
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "overdue_count": 1,
+        "overdue_issue_ids": [
+          "e73e73f0709645efbe307d4ac8122d20"
+        ]
+      }
+    },
+    {
+      "check": "4b workspace A dashboard unchanged by B",
+      "pass": true,
+      "detail": {
+        "status_totals": {
+          "OPEN": 3,
+          "IN_PROGRESS": 2,
+          "RESOLVED": 1,
+          "CLOSED": 1
+        },
+        "priority_totals": {
+          "LOW": 2,
+          "MEDIUM": 2,
+          "HIGH": 2,
+          "CRITICAL": 1
+        },
+        "overdue_count": 2,
+        "overdue_issue_ids": [
+          "9b2c2f475a134838a293c2ad84152331",
+          "d52ba71300dc4c36b1f84640b1a18eef"
+        ]
+      }
+    },
+    {
+      "check": "5a outsider dashboard -> 404",
+      "pass": true,
+      "detail": {
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found"
+        }
+      }
+    }
+  ]
+}

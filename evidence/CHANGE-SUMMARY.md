@@ -1,4 +1,76 @@
-# CHANGE-SUMMARY.md — Slice 3: projects lifecycle, archive rules, dashboard (Issue #5)
+# CHANGE-SUMMARY.md — Slice 4: full issues domain, AC-2.8, comments & dashboard parity (Issue #7)
+
+**Issue:** #7 · **Branch:** `feature/slice-4-issues-domain` (off `main` @ `09db5db`)
+**Date:** 2026-12-27
+
+## What this PR delivers
+
+The full issues domain and the remaining AC-2.8 / AC-5.x / AC-6.x parity
+(AC-2.8, AC-4.1..AC-4.10, AC-5.1..AC-5.5, AC-6.1..AC-6.4; UAT-03 AC-2.8 path,
+UAT-05, UAT-06, UAT-07):
+
+- **AC-2.8** — `DELETE /api/workspaces/{wid}/members/{userId}` now sets
+  `assignee_id = null` on every non-deleted issue of `{wid}` assigned to the
+  removed member (other workspaces untouched) and records `MEMBER_REMOVED`
+  plus one `MEMBER_ISSUES_UNASSIGNED` per unassigned issue in the same
+  transaction.
+- **AC-4.x** — issue list filters (`status`, `priority`, `assignee_id`,
+  `overdue=true|false`) with pagination (AC-4.7); all 16 status transitions
+  legal (AC-4.8); per-field activity event selection (AC-4.9); soft-delete
+  semantics with `404` on detail/comment create/comment list and absence from
+  list/dashboard while `ISSUE_DELETED` stays in activity (AC-4.10); strict
+  `updated_at` advance (AC-4.3); assignee membership validation (AC-4.4);
+  ADMIN-only delete (AC-4.5); date-only `due_date` (AC-4.6).
+- **AC-5.x** — comment pagination + immutability (AC-5.1); complete 16-action
+  activity feed (AC-5.2, AC-5.5); immutable feed over HTTP (AC-5.3);
+  workspace-scoped newest-first paginated feed with outsider `404` (AC-5.4);
+  comment on archived project `409` / deleted issue `404` (AC-5.5).
+- **AC-6.x** — exact `status_totals` / `priority_totals` (AC-6.1), UTC
+  midnight overdue boundary (AC-6.2), workspace isolation (AC-6.3), and
+  `?overdue=true` ↔ `dashboard.overdue_issue_ids` parity (AC-6.4).
+- **Slice 3 debt tightened** — `GET /{wid}/issues/{iid}/comments` for an
+  unknown/deleted/cross-workspace issue now returns `404 NOT_FOUND` (was a
+  `200` empty-envelope stub).
+
+## New files
+
+| File | Purpose |
+|---|---|
+| `tests/test_issues_slice4.py` | 32 tests covering AC-2.8, AC-4.1..AC-4.10, AC-5.1..AC-5.5, AC-6.1..AC-6.4, cross-workspace isolation, and schema CHECK constraints. |
+| `scripts/uat05_probe.py` | Reproducible live UAT-05 probe (spawns `uvicorn run:app` on port 8138, isolated DB, writes `evidence/uat-05-results.json`). |
+| `scripts/uat06_probe.py` | Reproducible live UAT-06 probe (port 8139, isolated DB, writes `evidence/uat-06-results.json`). |
+| `scripts/uat07_probe.py` | Reproducible live UAT-07 probe (port 8140, isolated DB, writes `evidence/uat-07-results.json`). |
+| `evidence/uat-05-results.json` | Live UAT-05 transcript: 31/31 checks passed. |
+| `evidence/uat-06-results.json` | Live UAT-06 transcript: 35/35 checks passed. |
+| `evidence/uat-07-results.json` | Live UAT-07 transcript: 13/13 checks passed. |
+
+## Modified files
+
+- `app/store/issues.py` — full Slice 4 data layer: static filter SQL constants (`_FILTER_WHERE`, `_LIST_SQL`, `_COUNT_SQL`), `_filter_params`, `list_filtered`, `count_filtered`, `find_issue` (non-deleted, workspace-scoped), `create_issue`, `update_issue` (fixed-column `UPDATE`, `_advance_timestamp`), `soft_delete_issue`, `unassign_member_issues` (AC-2.8), `create_comment`, `list_comments`, `count_comments`, `dashboard_aggregates` (shared overdue predicate), `today_utc`, `to_public`, `to_comment_public`. Removed the unused `list_for_workspace`.
+- `app/validation.py` — added `parse_issue_filters(query_params)` (empty → absent; invalid enum/bool → `422`; `overdue` true/false case-insensitive) and the `typing.Any` import.
+- `app/routers/workspace_resources.py` — `list_issues` uses `parse_issue_filters` + `list_filtered`/`count_filtered`; `delete_issue` uses `issues.soft_delete_issue`; `list_issue_comments` raises `404 NOT_FOUND` for unknown/deleted/cross-workspace issues; `_issue_patch_action(changes)` simplified (no `issue` arg); empty-patch early return added; docstrings updated to Slice 4 AC references.
+- `app/routers/workspaces.py` — `delete_member` calls `issues.unassign_member_issues` and records one `MEMBER_ISSUES_UNASSIGNED` per issue (AC-2.8); imports `issues`.
+- `tests/test_workspaces.py` — `test_stub_routes_return_empty_envelopes_for_members` reconciled: comments of an unknown issue now assert `404 NOT_FOUND` (was `200` empty envelope).
+
+## Contract decisions worth calling out
+
+1. **Filter SQL is a fixed constant with bound parameters.** `_FILTER_WHERE` expresses every optional filter as `? IS NULL OR <predicate>`; no user input is interpolated into SQL text (SEC-022, bandit clean). `list_filtered` and `count_filtered` share the same `WHERE` clause so the page and the total can never disagree.
+2. **The overdue predicate is shared between the list filter and the dashboard.** Both use `due_date IS NOT NULL AND due_date < today_utc() AND status NOT IN ('RESOLVED','CLOSED')` with `i.deleted = 0 AND p.archived = 0`, so `?overdue=true` and `dashboard.overdue_issue_ids` are identical by construction (AC-6.4).
+3. **All 16 status transitions are legal.** `patch_issue` validates `status` only against the enum; there is no transition graph (AC-4.8).
+4. **Event selection is per-field.** `_issue_patch_action(changes)` returns `ISSUE_STATUS_CHANGED` for a status-only patch, `ISSUE_ASSIGNED` / `ISSUE_UNASSIGNED` for an assignee-only set/clear, `ISSUE_UPDATED` for any other change, and `None` for an empty body (AC-4.9).
+5. **Member removal unassigns inside the same write transaction.** `unassign_member_issues` is workspace-scoped and skips soft-deleted issues; `MEMBER_REMOVED` + one `MEMBER_ISSUES_UNASSIGNED` per issue are recorded atomically (AC-2.8).
+6. **Deleted issues are absent everywhere but activity.** `find_issue` filters `deleted = 0`, so detail/patch/delete/comment-create/comment-list all return `404`; list and dashboard exclude the issue; `ISSUE_DELETED` remains in the feed (AC-4.10).
+7. **`updated_at` strictly advances without sleeping.** `_advance_timestamp` bumps by one second when two writes land in the same wall-clock second (AC-4.3).
+8. **Comments are immutable by construction.** No update/delete route exists; `PATCH`/`PUT`/`DELETE` on a comment path return `404` (AC-5.1).
+
+## Out of scope (later slices)
+
+- Static browser UI (AC-7.3, UAT-08) — explicitly out of scope for Issue #7.
+- Performance NFR beyond existing latency habits.
+
+---
+
+# Appendix — CHANGE-SUMMARY.md — Slice 3: projects lifecycle, archive rules, dashboard (Issue #5)
 
 **Issue:** #5 · **Branch:** `feature/slice-3-projects-lifecycle` (off `main` @ `eda9150`)
 **Date:** 2026-12-27
